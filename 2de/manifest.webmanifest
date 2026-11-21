@@ -1,14 +1,14 @@
 {
  "name": "Maths et MCV · 2de",
- "short_name": "Maths et MCV 2de",
- "description": "Mathématiques de seconde professionnelle : leçons, exercices corrigés et évaluations.",
+ "short_name": "Maths MCV 2de",
+ "description": "Mathématiques de seconde professionnelle (métiers de la relation client) : leçons, exercices corrigés et trois devoirs bilan.",
  "lang": "fr",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
  "orientation": "any",
  "background_color": "#FFFFFF",
- "theme_color": "#2A6A8C",
+ "theme_color": "#609BBD",
  "icons": [
   {
    "src": "icon-192.png",

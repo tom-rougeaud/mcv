@@ -1,0 +1,13 @@
+'use strict';
+/* Glossaire · chapitre 4 · réductions, factures et intérêts */
+module.exports = ({ sv, t, box, W }) => {
+  const doc = (rows) => box(80, 8, 128, 104, 'k2') + rows.map((r, i) => t(92, 30 + i * 18, r[0], { fs: 11, a: 'start', c: r[2] || 'tx' }) + t(196, 30 + i * 18, r[1], { fs: 11, a: 'end', c: r[2] || 'tx' })).join('');
+  return [
+    W('remise', 'la remise', sv(box(30, 36, 96, 48) + t(78, 66, '80 €', { fs: 18, c: 'tx' }) + t(144, 62, '− 25 %', { fs: 18, c: 'kt' }) + box(162, 36, 96, 48, 'k') + t(210, 66, '60 €', { fs: 18, c: 'tw' }) + t(144, 106, '80 × 0,75 = 60', { fs: 12, c: 'ts' }), 'Un prix de 80 euros devient 60 euros avec une remise de 25 pour cent'), 'baisse du prix, exprimée en pourcentage', 'Une remise de 25 % sur 80 € donne 60 €.', { formule: '80 × 0,75 = 60' }),
+    W('coefglobal', 'le coefficient global', sv(t(144, 34, '× 0,75', { fs: 18, c: 'kt' }) + t(144, 66, '× 0,9', { fs: 18, c: 'kt' }) + t(144, 100, '= 0,675', { fs: 20, c: 'tx' }), 'Deux coefficients multipliés'), 'produit des coefficients de plusieurs évolutions successives', 'Deux baisses de 25 % puis 10 % : 0,75 × 0,9 = 0,675.', { formule: '0,75 × 0,9 = 0,675' }),
+    W('devis', 'le devis', sv(doc([['Devis', ''], ['Présentoirs', '72 €'], ['Étiquettes', '25 €'], ['Total TTC', '116,40 €', 'kt']]), 'Un devis avec des lignes et un total'), 'document qui annonce le prix avant la commande', 'Le client signe le devis de 116,40 € TTC.', { formule: 'prix annoncé avant' }),
+    W('facture', 'la facture', sv(doc([['Facture', ''], ['Total HT', '97,00'], ['TVA 20 %', '19,40'], ['Total TTC', '116,40', 'kt']]), 'Une facture avec total HT, TVA et total TTC'), 'document qui donne le détail de ce que le client paie', 'La facture indique 97 € HT, 19,40 € de TVA et 116,40 € TTC.', { formule: 'HT + TVA = TTC' }),
+    W('acompte', 'l’acompte', sv(box(24, 40, 240, 28) + box(24, 40, 72, 28, 'k') + t(60, 59, '30 %', { fs: 13, c: 'tw' }) + t(144, 30, 'total TTC : 116,40 €', { fs: 12, c: 'kt' }) + t(144, 94, 'acompte : 34,92 €', { fs: 13, c: 'kt' }) + t(144, 112, 'le reste est payé plus tard', { fs: 11, c: 'ts' }), 'Une barre dont une partie, l’acompte, est colorée'), 'partie du prix payée à la commande', 'L’acompte de 30 % est de 34,92 €.', { formule: '116,40 × 0,3 = 34,92' }),
+    W('interet', 'l’intérêt', sv(t(144, 30, '1 000 €', { fs: 16, c: 'tx' }) + t(144, 62, '+ 30 € par an (3 %)', { fs: 14, c: 'kt' }) + t(144, 94, '= 1 120 € après 4 ans', { fs: 14, c: 'tx' }), 'Un capital qui gagne 30 euros par an'), 'somme que rapporte un placement d’argent', '1 000 € à 3 % rapportent 30 € par an.', { formule: 'capital × taux ÷ 100' })
+  ];
+};

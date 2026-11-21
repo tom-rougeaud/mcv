@@ -66,7 +66,7 @@ Dans le dossier [`2de/`](2de/) : l’appli qui accompagne le manuel **Maths et M
 👉 En ligne : https://tom-rougeaud.github.io/mcv/2de/
 
 - **8 chapitres** : prix, marges et TVA · statistique · premier degré · factures, réductions et intérêts · fonctions · probabilités · géométrie · croisement de deux variables
-- Pour chaque chapitre : questions flash, lien avec le métier (« Au travail »), leçon courte avec formules mises en forme (KaTeX), astuces, exercices résolus pas à pas, un **simulateur à manipuler** avec un défi, entraînement corrigé (les nombres changent à chaque essai), problèmes du commerce, de la vente et de l’accueil, sujet « vers le bac », **contrôle blanc sur 20** (barème et compétences) et **PDF du chapitre** à télécharger
+- Pour chaque chapitre : dix automatismes sans calculatrice, une situation de commerce, de vente ou d’accueil, une leçon pas à pas (formules mises en forme), un exercice résolu puis le même à compléter, quatre petits calculs « Je m’entraîne » par notion, des exercices contextualisés dont les nombres changent à chaque essai, et des problèmes du petit problème au problème de synthèse ; en plus, **trois devoirs bilan sur 20** (1 heure)
 - Glossaire visuel, lecture à voix haute, taille du texte réglable
 - Progression enregistrée **uniquement sur l’appareil** (export / import / effacement possibles), aucune donnée envoyée
 - Un seul fichier HTML, sans CDN ni police externe

@@ -1,37 +1,34 @@
-# Sources de « Maths et MCV · 2de » (manuel PDF + appli) — version 3
+# Sources de « Maths et MCV · 2de » (manuel PDF + appli)
 
-Ces fichiers fabriquent le manuel (version élève et version professeur), les PDF par chapitre et l’appli publiée dans `2de/`.
-Tous les résultats des exercices sont calculés et contrôlés par programme (`chk`) : une erreur de calcul arrête la construction.
-
-## Ce que change la version 3
-- Chaque chapitre part d’une scène « Au travail » et d’un **point de départ** : un document du métier, 6 questions.
-- La **leçon** suit six temps par notion : je découvre, je comprends (80 à 150 mots), je vois (méthode visuelle annotée, animée dans l’appli), je retiens, exemple, attention (+ une astuce).
-- **Méthodes** : un exercice résolu, puis le même à compléter, chacun avec « Je vérifie ».
-- **Je m’entraîne** : 3 exercices à support visuel (cases lettrées) ; **Je résous** : 3 problèmes, avec badge « Défi · n étapes », bulle d’encouragement et ligne « Au travail, cela sert à… ».
-- **S’évaluer** : 10 à 12 questions, un document central, grille écrite en phrases d’élève, noté sur 20.
-- Coups de pouce imprimés à l’envers en bas de page, réponses de « Je m’entraîne » en fin de manuel.
-- Appli : 6 onglets (Départ · Leçon · Méthodes · S’entraîner · Problèmes · S’évaluer), indices progressifs, correction qui nomme l’erreur fréquente, liste « Je sais faire », « Pour aller plus loin » (exercices de la version 2).
+Ces fichiers fabriquent le manuel de mathématiques de seconde professionnelle (métiers de la relation client : commerce, vente, accueil), en version élève et version professeur, les PDF par chapitre, les fiches de révision, les trois devoirs bilan et l’appli publiée dans le dépôt.
+Programme : mathématiques de la classe de seconde professionnelle (BOEN spécial n° 5 du 11 avril 2019). Évaluation : trois devoirs bilan sur 20 (1 heure : 6 points d’automatismes sans calculatrice, 12 points de situations professionnelles avec calculatrice, 2 points de rédaction) ; pas d’évaluation par chapitre.
+Tous les résultats sont calculés et contrôlés par programme (`chk`) : une erreur de calcul arrête la construction.
+Auteur : Tom Rougeaud · code écrit avec Claude (Anthropic) · licence CC BY-NC 4.0.
 
 ## Organisation
-- `content3/` : les 8 chapitres de la version 3 (`c1.js` … `c8.js`), les contrôles resserrés (`evals3.js`) ; `index.js` charge le tout. Les problèmes et les exercices de « Pour aller plus loin » sont repris de `content2/`.
-- `shared/train.js` : les documents de départ et les exercices à support visuel (communs au manuel et à l’appli) ; `shared/gens.js` : les générateurs de la version 2.
-- `lib/` : `visu.js` (méthodes visuelles), `scenes.js` (scènes au trait, compétences), `kit3.js` (tutoiement, reprise des problèmes), pagination A4 (`paginate.js`), couverture, QR codes, KaTeX.
-- `app/` : l’appli (`app3.js`, `app3.css`, `widgets.js` pour les simulateurs).
-- `style/` : charte du manuel (`v3.css` pour la version 3) et polices embarquées.
-- `notice/` : la notice d’installation.
+- `content/` : les 8 chapitres (`c1.js` … `c8.js`), le glossaire visuel (`gl_c1.js` …), les devoirs bilan (`ccf3.js`), les liens avec le collège (`pont3.js`), les métiers (`metiers3.js`).
+- `shared/` : `train.js` (moteur des exercices), `t1.js` … `t8.js` (exercices contextualisés communs au manuel et à l’appli), `mech.js` + `mechdefs.js` (petits calculs « Je m’entraîne »), `auto3.js` (automatismes et « Pour garder la forme »), `g1.js`, `pie.js`.
+- `lib/` : scènes au trait, pagination A4 (`paginate.js`), `svgfit.js`, `stat2.js` (figures statistiques), couverture, QR codes (`qr.json`).
+- `app/` : l’appli (`app3.js`, `app3.css`, `widgets.js`). `pwa/` : installation sur l’écran d’accueil. `style/` : charte et polices embarquées. `notice/` : la notice d’installation.
+- `tools/` : `verif2de.js` (contrôle par tirages au hasard), `oracle2de.js` (recalcul indépendant des calculs mécaniques des chapitres 5 à 8, à partir de l’énoncé affiché).
 
 ## Construire
-Prérequis : Node.js 18 ou plus, Python 3 avec `playwright`, `pypdf` et un Chromium installé ; `npm install` (KaTeX).
+Prérequis : Node.js 18 ou plus, Python 3 avec `playwright` et `pypdf`, un Chromium (`export CHROME_BIN=…`) ; `npm install` (KaTeX).
 
 ```
-node test-train.js                     # documents de départ et exercices visuels (48 000 tirages)
-node test-gens.js                      # générateurs de « Pour aller plus loin » (222 000 tirages)
-node lint3.js                          # contrôles pédagogiques (phrases, consignes, mots interdits, volumes, supports)
-python3 make3.py                       # manuel élève + professeur + PDF par chapitre → build/
-node build-app3.js ../index.html       # l’appli, en un seul fichier
-python3 test-app3.py ../index.html     # test de bout en bout de l’appli (ordinateur et téléphone)
+node tools/verif2de.js 3000            # exercices visuels, mécaniques et automatismes : tirages au hasard, 0 anomalie attendue
+node tools/oracle2de.js                # recalcul indépendant des réponses mécaniques
+python3 make3.py --eleve               # manuel élève + PDF par chapitre + devoirs bilan + glossaire → build/
+python3 ref-extract.py && python3 make3.py --calque && python3 cmp-calque.py   # manuel professeur calqué sur les pages de l’élève
+node build-app3.js ../index.html       # l’appli en un seul fichier (les PDF doivent déjà être dans ../pdf)
+python3 pwa/make-pwa.py .. "Maths et MCV · 2de" "Maths MCV 2de" "#609BBD" "#1D2240" "#609BBD"   # manifeste, service worker, icônes
+python3 test-app3.py "$PWD/../index.html"   # test de bout en bout (ordinateur et téléphone)
+node notice/make-notice.js && python3 notice/make-notice.py   # notice d’installation
 ```
 
-Les fichiers de la version 2 (`content2/`, `gen2.js`, `make.py`, `build-app.js`, `test-app.py`) restent pour mémoire.
-La version professeur (`build/maths-et-mcv-2de-professeur.pdf`) ne doit jamais être publiée.
-Licence CC BY-NC 4.0 — Tom Rougeaud.
+La version professeur n’est pas publiée.
+
+## Règle d’exactitude des réponses
+Une valeur exacte n’est acceptée qu’exacte ; une valeur arrondie n’existe que si l’énoncé annonce l’arrondi, et n’est acceptée qu’à la demi-unité du rang demandé. Les réponses sont toujours calculées par le code, jamais écrites à la main.
+
+Données réelles : taux de TVA (economie.gouv.fr, consulté en novembre 2026), sourcés dans le manuel. Les enseignes, boutiques, prix, clients et enquêtes des exercices sont inventés.

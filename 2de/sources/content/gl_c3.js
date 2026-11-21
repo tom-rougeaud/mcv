@@ -1,0 +1,14 @@
+'use strict';
+/* Glossaire · chapitre 3 · problèmes du premier degré */
+module.exports = ({ sv, t, box, W }) => {
+  const nl = (x0, x1, y = 70) => `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="#1D2240" stroke-width="2"/>`;
+  const br = (x, d, y = 70) => `<path d="M${x + d * 9} ${y - 14}H${x}V${y + 14}H${x + d * 9}" fill="none" class="ks" stroke-width="3"/>`;
+  return [
+    W('equation', 'l’équation', sv(box(24, 40, 100, 36) + box(164, 40, 100, 36, 'k') + t(74, 64, '8x + 12', { fs: 16, c: 'tx' }) + t(144, 64, '=', { fs: 22 }) + t(214, 64, '68', { fs: 16, c: 'tw' }) + t(144, 104, 'deux côtés égaux', { fs: 11, c: 'ts' }), 'Une égalité avec un nombre inconnu x'), 'égalité qui contient un nombre inconnu, souvent noté x', '8x + 12 = 68 est une équation.', { formule: '8x + 12 = 68' }),
+    W('inconnue', 'l’inconnue', sv(box(110, 30, 68, 44, 'k') + t(144, 62, 'x', { fs: 28, c: 'tw' }) + t(144, 100, 'le nombre à trouver', { fs: 12, c: 'kt' }), 'La lettre x représente un nombre à trouver'), 'nombre que l’on cherche, représenté par une lettre', 'x est le nombre de mois à trouver.', { formule: 'x = 7' }),
+    W('resoudre', 'résoudre', sv(t(144, 30, '8x + 12 = 68', { fs: 15 }) + t(144, 62, '8x = 68 − 12 = 56', { fs: 15 }) + t(144, 94, 'x = 56 ÷ 8 = 7', { fs: 15, c: 'kt' }), 'Trois lignes qui isolent x'), 'trouver la valeur de x qui rend l’égalité vraie', 'On résout 8x + 12 = 68 : x = 7.', { formule: 'on isole x' }),
+    W('intervalle', 'l’intervalle', sv(nl(24, 264) + `<line x1="84" y1="70" x2="204" y2="70" class="ks" stroke-width="5"/>` + br(84, 1) + br(204, -1) + t(84, 108, '50', { fs: 12, c: 'ts' }) + t(204, 108, '100', { fs: 12, c: 'ts' }) + t(144, 38, '[ 50 ; 100 ]', { fs: 14, c: 'kt' }), 'Un segment coloré sur une droite graduée'), 'ensemble de tous les nombres compris entre deux bornes', 'Les prix de 50 € à 100 € forment un intervalle.', { formule: '[ 50 ; 100 ]' }),
+    W('borne', 'la borne', sv(nl(24, 264) + `<line x1="84" y1="70" x2="204" y2="70" class="ks" stroke-width="5"/>` + br(84, 1) + br(204, 1) + t(84, 108, 'comprise', { fs: 11, c: 'ts' }) + t(204, 108, 'exclue', { fs: 11, c: 'ts' }), 'Une borne comprise et une borne exclue'), 'extrémité d’un intervalle : le crochet tourné vers l’intérieur la compte, tourné vers l’extérieur ne la compte pas', 'Dans [ 50 ; 100 [, la borne 50 est comprise et 100 est exclue.', { formule: '[ 50 ; 100 [' }),
+    W('inequation', 'l’inéquation', sv(box(24, 40, 100, 36) + box(164, 40, 100, 36, 'k') + t(74, 64, '6x + 5', { fs: 16, c: 'tx' }) + t(144, 64, '≤', { fs: 24 }) + t(214, 64, '80', { fs: 16, c: 'tw' }) + t(144, 104, 'x ≤ 12,5', { fs: 14, c: 'kt' }), 'Une inégalité avec un nombre inconnu'), 'inégalité qui contient un nombre inconnu', 'On résout 6x + 5 ≤ 80 : x ≤ 12,5.', { formule: '6x + 5 ≤ 80' })
+  ];
+};
