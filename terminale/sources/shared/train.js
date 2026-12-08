@@ -6,6 +6,7 @@
 (function (root) {
   'use strict';
   const MC = typeof module !== 'undefined' ? require('./gens.js').MCVG : root.MCVG;
+  const AN = typeof module !== 'undefined' ? require('./answer.js').MCVR : root.MCVR;   // lecture des réponses saisies
   const P = typeof module !== 'undefined' ? require('./g1.js').MCVP : root.MCVP;
   const { fr, rnd, rng } = MC;
   const NB = ' ';
@@ -33,18 +34,19 @@
   /* ligne de réponse « a. consigne : [case] » et trame d’un exercice : Q(titre, consigne, rows, hints, support) ; rows : { lab, v, d, a, x, err, w } ou { lab, qcm, ok, x } */
   const ln = (k, lab, a, w = 16) => `<p class="tr-l">${k}. ${lab} : ${tb(k, a, w)}</p>`;
   const Q = (titre, consigne, rows, hints, pre = '') => {
-    const items = rows.map((r, i) => { const k = L[i], d = r.d == null ? 2 : r.d; const it = r.qcm ? qcm(k, r.qcm, r.ok, r.a) : num(k, r.v, d, r.a != null ? r.a : (Number.isInteger(rnd(r.v, d)) ? fr(r.v, 0) : d === 2 ? fr(r.v, 2) : fr(rnd(r.v, d))), r.err || []); if (r.x) it.x = r.x; return it; });
+    const items = rows.map((r, i) => { const k = L[i], d = r.d == null ? 2 : r.d; const it = r.qcm ? qcm(k, r.qcm, r.ok, r.a) : num(k, r.v, d, r.a != null ? r.a : (Number.isInteger(rnd(r.v, d)) ? fr(r.v, 0) : d === 2 ? fr(r.v, 2) : fr(rnd(r.v, d))), r.err || []); if (r.x) it.x = r.x; if (!r.qcm) { const u = AN.unitFromText(r.lab); if (u) it.u = u; } return it; });
     return { titre, consigne, support: pre + rows.map((r, i) => r.qcm ? `<p class="tr-l">${L[i]}. ${r.lab}</p>` : ln(L[i], r.lab, items[i].a, r.w || 16)).join(''), items, hints };
   };
   const sgn = (x, v = 'x') => `${x < 0 ? '−' : '+'} ${fr(Math.abs(x), 0)}`;
   const H = { MC, P, fr, rnd, eur, pct, esc, TOL, L, tb, sb, T, svg, table, num, qcm, pick, int, shuffle, NB, xs, ln, Q };
 
   /* vérification d’une réponse, avec l’erreur fréquente reconnue */
-  function verdict(it, s) {
+  function verdict(it, s, ctx) {
     if (it.qcm) return { ok: +s === it.qcm.ok };
-    const x = MC.parse(s); if (!Number.isFinite(x)) return { ok: false, empty: String(s).trim() === '' };
-    if (Math.abs(x - it.v) <= (it.tol == null ? 1e-6 : it.tol)) return { ok: true };
-    const e = (it.err || []).find(e => Math.abs(x - e.v) <= Math.max(it.tol || 0, 1e-6)); return { ok: false, msg: e ? e.m : null };
+    const r = AN.judgeNum(it, s, ctx);
+    if (r.ok) return { ok: true };
+    if (r.empty || r.got == null) return { ok: false, empty: r.empty };
+    return { ok: false, msg: r.msg || ((it.err || []).find(e => Math.abs(r.got - e.v) <= Math.max(it.tol || 0, 1e-6)) || {}).m || null };
   }
   const make = (tab, id, seed) => { const g = tab[id]; if (!g) throw new Error('générateur inconnu : ' + id); return g(rng(seed)); };
   root.MCVT = { DEP, TR, verdict, dep: (id, s) => make(DEP, id, s), tr: (id, s) => make(TR, id, s), L, H };
