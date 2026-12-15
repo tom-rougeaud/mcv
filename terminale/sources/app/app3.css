@@ -140,6 +140,25 @@ table.evg3{width:100%;border-collapse:collapse;margin:8px 0;font-size:14px;backg
 /* terminale : appel du CCF et chrono */
 .appel2{margin:6px 0 8px;border:2px dashed var(--cc,var(--brand));border-radius:12px;padding:6px 12px;background:#fff}.appel2 summary{cursor:pointer;font-weight:800;color:var(--cc,var(--brand))}.appel2 p{margin:6px 0}
 #ev-timer{font:800 16px 'Inter',system-ui,sans-serif;color:var(--cc,var(--brand))}#ev-timer.late{color:var(--ko)}
+.mech3{background:#fff;border:2px solid color-mix(in srgb,var(--cc) 28%,#fff);border-radius:var(--r);padding:12px 14px 14px;margin:0 0 16px}
+.mech-b{font:800 .78rem/1 'Nunito Sans',sans-serif;color:#fff;background:var(--cc);border-radius:99px;padding:5px 10px}
+.mech-l{list-style:none;margin:10px 0 4px;padding:0;display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:760px){.mech-l{grid-template-columns:1fr 1fr;column-gap:22px}}
+.mq3{display:flex;flex-direction:column;gap:5px;padding:6px 8px;border-radius:12px;border:2px solid transparent}
+.mq3 .mq b{color:var(--cc);margin-right:4px}
+.mq3 .inp{width:100%;max-width:none;box-sizing:border-box}
+.mq3.ok{background:#E9F7EE;border-color:var(--ok)}.mq3.ko{background:#FDEDEB;border-color:var(--ko)}.mq3.cmp{background:#FFF7E0;border-color:#E3B341}
+.mq3 .mfb{font-size:.92rem}.mq3 .sol{font-weight:800}
+.mech-h{font:800 1.1rem/1.2 "Outfit","Nunito Sans",sans-serif;margin:22px 0 8px}
+
+.pgref{font:800 7.8pt 'Nunito Sans',sans-serif;color:#4A5275;background:#fff;border:1.2px solid #C9D0EA;border-radius:99px;padding:.2em .7em;white-space:nowrap;margin-left:.4em;vertical-align:middle}
+.pgline{margin:.5rem 0 1rem;font:700 .85rem 'Nunito Sans',sans-serif;color:var(--soft)}
+.profbox{display:none;margin:.8rem 0 0;padding:.6rem .9rem;border:2px solid #C0392B;border-radius:12px;background:#FFF5F4;color:#9B1C1C}
+body.profmode .profbox{display:block}
+.profbox>b:first-child{display:block;margin-bottom:.2rem}
+.profbox .pbl{margin:.2rem 0 0 1.2rem;padding:0}.profbox .pk{list-style:none;margin-left:0}
+.profsw{margin-left:.6rem;border:1.5px solid currentColor;background:transparent;color:inherit;border-radius:99px;padding:.15rem .55rem;font-size:1rem;cursor:pointer}
+.profsw[aria-pressed=true]{background:#C0392B;color:#fff;border-color:#C0392B}
 
 /* barre de touches rapides pour écrire une réponse (téléphone / tablette) */
 #kbar{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;gap:4px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:#E8EAF2;border-top:1px solid #B9BED2;box-sizing:border-box;touch-action:manipulation}

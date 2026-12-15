@@ -40,7 +40,7 @@ module.exports = function (chk) {
   const g3 = MCVP.plot({ W: 600, H: 150, x: [0, 10, 1], y: [-60, 30, 30], ml: 50, mt: 10, mb: 26, zeroAxes: true, fs: 11, lab: 'Courbe de la dérivée' });
   const TV = inner(tabvar({ xs: ['0', '2', '8', '10'], signs: ['−', '+', '−'], vals: [-20, -64, 44, 0], f: 'B' }));
   const v3 = S(600, 356, st(1, g3.base + g3.curve(dB, { stroke: BLUE, w: 2.6 }) + g3.txt(9.8, 22, 'B′(x) = − 3(x − 2)(x − 8)', { a: 'end', fs: 12.5 }))
-    + st(2, g3.band(2, 8, { fill: '#1E7F45', op: .14 }) + g3.txt(5, -10, 'B′ > 0', { fs: 13, fill: '#1E7F45', cls: '' }) + g3.txt(.9, -50, 'B′ < 0', { fs: 12, fill: RED, cls: '' }) + g3.txt(9.1, -50, 'B′ < 0', { fs: 12, fill: RED, cls: '' }))
+    + st(2, g3.band(2, 8, { fill: '#1E7F45', op: .14 }) + g3.txt(5, 12, 'B′ > 0', { fs: 13, fill: '#1E7F45', cls: '' }) + g3.txt(.9, -50, 'B′ < 0', { fs: 12, fill: RED, cls: '' }) + g3.txt(9.1, -50, 'B′ < 0', { fs: 12, fill: RED, cls: '' }))
     + st(3, `<g transform="translate(0 170)">${TV}</g>`)
     + st(4, T(590, 164, 'maximum local B(8) = 44 · minimum local B(2) = − 64', { fs: 12.5, c: 'kt', a: 'end' })),
   'Le signe de la dérivée (en haut) se reporte dans le tableau de variations (en bas)');

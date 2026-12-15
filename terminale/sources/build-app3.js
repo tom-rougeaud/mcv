@@ -24,12 +24,16 @@ const DECO = `<svg viewBox="0 0 840 300" preserveAspectRatio="xMidYMid slice" xm
 const CCF = require('./contentT/ccfT')(chk).map(sj => ({ id: sj.id, titre: sj.titre, lieu: sj.lieu, sit: sj.sit, prog: sj.prog, contexte: sj.contexte, grille: sj.grille, exos: sj.exos.map(x => ({ t: x.t, intro: x.intro, qs: x.qs.map(q => ({ t: q.t, comp: q.comp, pts: q.pts, a: q.a, v: q.v, tol: q.tol, lab: q.lab, appel: q.appel || '' })) })) }));
 if (errs) { console.error(errs + ' erreur(s) dans les sujets de CCF'); process.exit(1); }
 const PDFCCF = 'pdf/chapitres/maths-et-mcv-tle-sujets-ccf.pdf', HASCCF = fs.existsSync(path.join(path.dirname(OUT), PDFCCF));
-const DATA = { version: '1.0 · octobre 2026', pdf: HASPDF ? PDF : '', pdfch: HASCH ? PDFCH : '', pdfccf: HASCCF ? PDFCCF : '', deco: DECO, chapitres: CH.map(slim), ccf: CCF };
+/* repères du manuel publié (pages, numéros d’exercices, sections) : relevés sur le PDF, voir content/ref3.json */
+const REF = (() => { try { return JSON.parse(rd('content/ref3.json')); } catch (e) { return { pages: {}, secs: {}, num: {} }; } })();
+const DATA = { version: '1.0 · octobre 2026', ref: REF, pdf: HASPDF ? PDF : '', pdfch: HASCH ? PDFCH : '', pdfccf: HASCCF ? PDFCCF : '', deco: DECO, chapitres: CH.map(slim), ccf: CCF };
 
 /* l’appli n’affiche pas les réponses dans les pointillés : on vide les attributs data-a */
 const nb = t => t.replace(/>([^<]*)</g, (m, x) => '>' + x.replace(/(\d) (%|€)/g, '$1\u00A0$2') + '<');
 const strip = v => typeof v === 'string' ? nb('>' + v.replace(/ data-a="[^"]*"/g, '') + '<').slice(1, -1) : Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, strip(x)])) : v;
-let json = JSON.stringify(strip(DATA));
+/* polices de l’appli publiée : Nunito Sans partout (les sources de style et de dessin du manuel nomment encore Andika et Inter) */
+const FONT = (s, inter = true) => s.replace(inter ? /(['"\\]|font-family:)(Andika|Inter)(?=['"\\,;}])/g : /(['"\\])Andika(?=['"\\,;}])/g, '$1Nunito Sans').replace(/'Nunito Sans','Nunito Sans'/g, "'Nunito Sans'");
+let json = FONT(JSON.stringify(strip(DATA)), false);
 json = json.replace(/<\//g, '<\\/').replace(/<!--/g, '\\u003c!--').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 
 const FONTS = rd('style/fonts.css');
@@ -56,8 +60,8 @@ const html = `<!doctype html>
 <meta name="apple-mobile-web-app-title" content="Maths et MCV Tle">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>${FONTS}</style>
-<style>${require('./lib/tex').css()}</style>
-<style>${CSS}</style>
+<style>${FONT(require('./lib/tex').css())}</style>
+<style>${FONT(CSS)}</style>
 <style>${APPCSS}</style>
 </head>
 <body>
@@ -70,6 +74,7 @@ const html = `<!doctype html>
 <script>${js(rd('shared/g1.js'))}</script>
 <script>${js(rd('shared/pie.js'))}</script>
 <script>${js(rd('shared/train.js'))}</script>
+<script>${js(rd('shared/mech.js'))}</script>
 <script>${js(rd('shared/autoT.js'))}</script>
 ${[1, 2, 3, 4, 5, 6, 7].filter(n => fs.existsSync(path.join(HERE, 'shared/t' + n + '.js'))).map(n => `<script>${js(rd('shared/t' + n + '.js'))}</script>`).join('\n')}
 <script>${js(rd('app/widgets.js'))}</script>

@@ -59,7 +59,7 @@
     if (tab === 'depart') body = departView(c);
     if (tab === 'lecon') body = leconView(c);
     if (tab === 'methodes') body = methodesView(c);
-    if (tab === 'entrainement') body = `<p class="hint">Chaque exercice a un support à compléter. Les nombres changent à chaque essai : <b>🔄 Nouveaux nombres</b>. Bloqué ? Demande un indice.</p>` + c.entraine.map((e, i) => trCard(c, e, i)).join('') + plusLoin(c);
+    if (tab === 'entrainement') body = `<p class="hint">Chaque exercice a un support à compléter. Les nombres changent à chaque essai : <b>🔄 Nouveaux nombres</b>. Bloqué ? Demande un indice.</p>` + mechSection(c) + `<h2 class="mech-h">✏️ Je m’entraîne avec des supports</h2>` + c.entraine.map((e, i) => trCard(c, e, i)).join('') + plusLoin(c);
     if (tab === 'problemes') body = `<p class="hint">Je lis tout l’énoncé, je surligne les données, je dis avec mes mots ce que je cherche. Puis je réponds question par question.</p>` + c.probs.map((p, i) => probCard(c, p, i + 4)).join('');
     if (tab === 'evaluer') body = evalView(c);
     return head + `<div class="tabbody">${body}</div>` + `<nav class="chnav">${c.n > 1 ? `<a href="#/c${c.n - 1}">← Chapitre ${c.n - 1}</a>` : '<span></span>'}${c.n < CH.length ? `<a href="#/c${c.n + 1}">Chapitre ${c.n + 1} →</a>` : ''}</nav>`;
@@ -77,7 +77,7 @@
   document.addEventListener('click', e => { const ak = e.target.closest('.aq [data-ak]'); if (ak) { $$('.ch', ak.parentNode).forEach(b => b.classList.toggle('sel', b === ak)); return; } const t = e.target.closest('[data-auto-check],[data-auto-new]'); if (!t) return; const card = t.closest('.auto'), cid = card.dataset.c;
     if (t.hasAttribute('data-auto-new')) { AUTOS[cid] = rnd9(); const tmp = document.createElement('div'); tmp.innerHTML = autoApp(byId[cid]); card.replaceWith(tmp.firstElementChild); return; }
     const qs = window.MCVA.gen(cid, AUTOS[cid]); let ok = 0;
-    $$('.aq', card).forEach((li, j) => { const q = qs[j]; let good; if (q.choices) { const sel = $('.ch.sel', li); good = !!sel && +sel.dataset.ak === q.ok; } else { const v = M.parse(String($('.inp', li).value).replace(/\s*€/, '').replace(/\s/g, '')); good = Number.isFinite(v) && Math.abs(v - q.v) <= q.tol; }
+    $$('.aq', card).forEach((li, j) => { const q = qs[j]; let good; if (q.choices) { const sel = $('.ch.sel', li); good = !!sel && +sel.dataset.ak === q.ok; } else { const v = M.parse(String($('.inp', li).value).replace(/\s*€/, '').replace(/\s/g, '')); good = Number.isFinite(v) && Math.abs(v - q.v) <= q.tol && M.formOK(q, $('.inp', li).value); }
       li.classList.toggle('ok', good); li.classList.toggle('ko', !good); $('.afb', li).innerHTML = good ? '✅' : `❌ <span class="sol">${q.a}</span>`; if (good) ok++; });
     $('.score', card).textContent = `${ok} / ${qs.length}`; });
   window.MCVAUTO = cid => window.MCVA.gen(cid, AUTOS[cid]);
@@ -85,7 +85,7 @@
   /* ---------- 1. départ : la scène, puis un document interactif ---------- */
   let DEP = null;
   function departView(c) {
-    const seed = rnd9(), d = TR.dep(c.depart, seed);
+    const seed = DEPRND[c.id] ? rnd9() : fnv(c.id + '-dep'), d = TR.dep(c.depart, seed);
     DEP = { c, d, got: {} };
     return `<article class="au3 c-${c.col}"><div class="au3-sc">${c.scene}</div><div class="au3-t"><p class="au3-k">💼 Au travail <span class="mt-r">${c.metier.roles.map(r => `<span>${r}</span>`).join('')}</span></p><p>${c.travail.question}</p><p class="small">${c.metier.txt}</p><div class="plan">${c.parties.map((p, k) => `<p class="plan-p${p.n.some(j => c.notions[j - 1].hp) ? ' plan-hp' : ''}"><span class="plan-l">${'ABCDE'[k]}</span><span><b>${p.t}</b><br><small>${p.n.map(j => `${j}. ${c.notions[j - 1].titre}`).join(' · ')}</small></span></p>`).join('')}</div><ul class="objs">${c.objectifs.map(o => `<li>🎯 ${o}</li>`).join('')}</ul></div></article>${pontApp(c)}${autoApp(c)}
       <article class="dep c-${c.col}" id="dep"><div class="ex-h"><span class="num2">🚀</span><span class="ex-t">Point de départ · ${d.titre}</span><button class="btn sm ghost" data-newdep>🔄 Nouveau document</button></div>
@@ -149,9 +149,63 @@
   }
   const cur = () => location.hash.replace(/^#\/?/, '').split('/')[0];
 
+  /* ---------- correspondance avec le manuel : pages, numéros d’exercices, données du manuel, mode professeur(e) ---------- */
+  const REFD = DATA.ref || { pages: {}, secs: {}, num: {} };
+  const PROFON = () => !!prefs().prof;
+  const profBox = html => `<div class="profbox"><b>✔️ Corrigé</b>${html}</div>`;
+  const pgChip = pg => pg ? `<span class="pgref" title="Page du manuel imprimé (la même chez l’élève et chez le professeur)">📖 p. ${pg}</span>` : '';
+  const DEPRND = {}, TRRND = {};
+  const manB = attr => `<button class="btn sm ghost" ${attr}>📘 Données du manuel</button>`;
+  function decorate(root) {
+    const all = sel => [...(root.matches && root.matches(sel) ? [root] : []), ...root.querySelectorAll(sel)];
+    const stamp = (el, eid, withPg) => { const h = $('.ex-h', el); if (!h) return; const nn = REFD.num[eid]; let n2 = $('.num2', h); if (nn != null) { if (!n2) { n2 = document.createElement('span'); n2.className = 'num2'; h.prepend(n2); } n2.textContent = nn; } if (withPg && REFD.pages[eid]) h.insertAdjacentHTML('beforeend', pgChip(REFD.pages[eid])); };
+    all('.mech3[data-n]:not([data-dec])').forEach(el => { el.dataset.dec = 1; const c = byId[el.dataset.c], n = +el.dataset.n, eid = `${c.id}-m${n}`; stamp(el, eid, true);
+      if (PROFON()) { const m = mechSet(c, n); if (m) el.insertAdjacentHTML('beforeend', profBox(`<ul class="pbl pk">${m.items.map(it => `<li><b>${it.k}.</b> ${it.a}</li>`).join('')}</ul>`)); } });
+    all('.ex2.tr[data-e]:not([data-dec])').forEach(el => { el.dataset.dec = 1; const c = byId[el.dataset.c], en = c.entraine.find(x => x.id === el.dataset.e); if (!en) return; stamp(el, `${c.id}-${en.id}`, true);
+      if (TRRND[c.id + en.id]) { const a = $('.ex-act', el); if (a) a.insertAdjacentHTML('beforeend', manB('data-tr-man')); }
+      if (PROFON()) { const g = genOf(c, en); el.insertAdjacentHTML('beforeend', profBox(`<ul class="pbl pk">${g.items.map(it => `<li><b>${it.k}.</b> ${it.x || it.a}</li>`).join('')}</ul>`)); } });
+    all('.pb[data-p]:not([data-dec])').forEach(el => { el.dataset.dec = 1; const c = byId[el.dataset.c], p = findP(c, el.dataset.p, el.dataset.plus); if (!p) return; if (!el.dataset.plus) stamp(el, `${c.id}-${p.id}`, true);
+      if (PROFON()) el.insertAdjacentHTML('beforeend', profBox(`<ul class="pbl pk">${p.qs.map(q => `<li><b>${q.l || ''}</b> ${q.x || q.a || ''}</li>`).join('')}</ul>${p.corr ? `<p class="small">${p.corr}</p>` : ''}`)); });
+    all('#dep:not([data-dec])').forEach(el => { el.dataset.dec = 1; const c = byId[cur()]; if (!c) return; const h = $('.ex-h', el); if (h && REFD.secs[c.id + '-dep']) h.insertAdjacentHTML('beforeend', pgChip(REFD.secs[c.id + '-dep']));
+      if (DEPRND[c.id] && h) h.insertAdjacentHTML('beforeend', manB('data-dep-man'));
+      if (PROFON() && DEP && DEP.d) el.insertAdjacentHTML('beforeend', profBox(`<ul class="pbl pk">${DEP.d.qs.map((q, j) => `<li><b>${j + 1}.</b> ${q.x || q.a}</li>`).join('')}</ul>`)); });
+    all('nav.tabs:not([data-dec])').forEach(el => { el.dataset.dec = 1; const m = /^#\/(c\d+)\/(\w+)/.exec(location.hash), c = m && byId[m[1]]; if (!c) return; const sf = { depart: 'dep', lecon: 'cours', methodes: 'meth', entrainement: 'x' }[m[2]], pg = sf && REFD.secs[c.id + '-' + sf]; if (pg) el.insertAdjacentHTML('afterend', `<p class="pgline">📖 Dans le manuel imprimé : à partir de la page ${pg}.</p>`); });
+  }
+  document.addEventListener('click', e => { const t = e.target.closest('[data-prof],[data-tr-man],[data-dep-man]'); if (!t) return;
+    if (t.hasAttribute('data-prof')) { store.set('preferences', Object.assign(prefs(), { prof: PROFON() ? 0 : 1 })); applyPrefs(); render(); return; }
+    if (t.hasAttribute('data-dep-man')) { const c = byId[cur()]; delete DEPRND[c.id]; const art = $('#dep'), tmp = document.createElement('div'); tmp.innerHTML = departView(c); art.replaceWith($('#dep', tmp)); return; }
+    const card = t.closest('.ex2.tr'), c = byId[card.dataset.c], en = c.entraine.find(x => x.id === card.dataset.e), idx = [...card.parentNode.querySelectorAll('.ex2.tr')].indexOf(card); delete SEEDS[c.id + en.id]; delete TRRND[c.id + en.id];
+    const tmp = document.createElement('div'); tmp.innerHTML = trCard(c, en, idx); const nc = tmp.firstElementChild; card.replaceWith(nc); mountTr(nc); });
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && decorate(n)))).observe($('#main'), { childList: true, subtree: true });
+  const fnv = s => { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const MSEED = {};
+  const mechSet = (c, n) => { const k = c.id + '.' + n; if (!(window.MCVT && window.MCVT.MECH && window.MCVT.MECH[k])) return null; return window.MCVT.mech(c.id, n, MSEED[k] != null ? MSEED[k] : fnv(`${c.id}-m${n}`)); };
+  const mechApp = (c, n) => { const m = mechSet(c, n); if (!m) return '';
+    return `<article class="mech3 c-${c.col}" data-c="${c.id}" data-n="${n}"><div class="ex-h"><span class="mech-b">🔧 Mécanique</span><span class="ex-t">${m.titre}</span><span class="lcref">notion ${n}</span></div><p class="cons">${m.consigne}</p><ol class="mech-l">${m.items.map((it, j) => `<li class="mq3" data-j="${j}"><span class="mq"><b>${it.k}.</b> ${it.t}</span><input class="inp" autocomplete="off" aria-label="Réponse ${it.k}" placeholder="ma réponse"><span class="mfb" aria-live="polite"></span></li>`).join('')}</ol><div class="ex-act"><button class="btn" data-mech-check>✔️ Je vérifie</button><button class="btn ghost" data-mech-new>🔄 Autres calculs</button>${MSEED[c.id + '.' + n] != null ? '<button class="btn ghost" data-mech-man>📖 Calculs du manuel</button>' : ''}<span class="score"></span></div></article>`; };
+  const mechSection = c => `<h2 class="mech-h">🔧 Je m’entraîne à la mécanique</h2><p class="hint">Quatre petits calculs par notion, sans contexte. Ce sont ceux du manuel ; <b>🔄 Autres calculs</b> en propose de nouveaux.</p>` + c.notions.map((_, i) => mechApp(c, i + 1)).join('');
+  const mnorm = x => String(x).toLowerCase().replace(/<[^>]*>/g, '').replace(/[−–]/g, '-').replace(/[x*·]/g, '×').replace(/\^(-?\d+)/g, (m, e) => e.replace(/-/, '⁻').replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d])).replace(/[\s  .;,:]/g, '');
+  const mnums = x => (String(x).replace(/[−–]/g, '-').replace(/(\d)[\s  ](?=\d{3}\b)/g, '$1').replace(/,/g, '.').match(/-?\d+(?:\.\d+)?(?:\/\d+)?/g) || []).map(t => t.includes('/') ? +t.split('/')[0] / +t.split('/')[1] : +t);
+  const notIrr = (it, s) => { const f = /(\d+)\s*\/\s*(\d+)/.exec(String(s).replace(/\s/g, '')); if (!f || !+f[2]) return false; const gd = (a, b) => b ? gd(b, a % b) : a; return gd(+f[1], +f[2]) !== 1 && Math.abs(+f[1] / +f[2] - it.v) < 1e-9; };
+  /* 'ok' : réponse juste ; 'ko' : fausse ; 'cmp' : écriture libre, à comparer avec la correction */
+  const mechJudge = (it, s) => { s = String(s).trim(); if (!s) return 'ko';
+    if (it.vs) { const got = mnums(s).sort((a, b) => a - b), want = it.vs.slice().sort((a, b) => a - b); const uniq = a => a.filter((v, i) => a.indexOf(v) === i); const g = uniq(got), w = uniq(want); return g.length === w.length && g.every((v, i) => Math.abs(v - w[i]) < 1e-6) ? 'ok' : 'ko'; }
+    if (it.irr) { const f = /(\d+)\s*\/\s*(\d+)/.exec(s.replace(/[−–]/g, '-').replace(/\s/g, '')); if (!f || !+f[2]) return 'ko'; const gd = (a, b) => b ? gd(b, a % b) : a; if (gd(+f[1], +f[2]) !== 1) return 'ko'; }
+    if (it.v != null) { const g = mnums(s); return g.length && Math.abs(g[0] - it.v) <= (it.tol != null ? it.tol : 1e-6) && M.formOK(it, s) ? 'ok' : 'ko'; }
+    if (/x/.test(String(it.a)) && !/[a-wyz]{3,}/i.test(String(it.a))) { const ev = (str, x) => { const e = String(str).toLowerCase().replace(/[−–]/g, '-').replace(/[×·]/g, '*').replace(/\^2/g, '²').replace(/²/g, '**2').replace(/,/g, '.').replace(/\s/g, '').replace(/(\d|\)|x(?!\*\*))(?=[(x])/g, '$1*'); if (!/^[0-9x+\-*/().]+$/.test(e)) return NaN; try { return Function('x', 'return ' + e)(x); } catch (err) { return NaN; } };
+      const same = [2, 5, -3].every(x => { const a = ev(s, x), b = ev(it.a, x); return Number.isFinite(a) && Math.abs(a - b) < 1e-9; });
+      if (same) return /^factorise/i.test(it.t) && !/\(/.test(s) ? 'ko' : 'ok'; if ([2, 5, -3].every(x => Number.isFinite(ev(s, x)))) return 'ko'; }
+    const yn = /^(oui|non|vrai|faux)\b/.exec(String(it.a).toLowerCase()); if (yn) return new RegExp('^' + yn[1]).test(s.toLowerCase().replace(/[^a-zé]/g, '')) ? 'ok' : 'ko';
+    return mnorm(s) === mnorm(it.a) ? 'ok' : 'cmp'; };
+  document.addEventListener('click', e => { const t = e.target.closest('[data-mech-check],[data-mech-new],[data-mech-man]'); if (!t) return; const card = t.closest('.mech3'), c = byId[card.dataset.c], n = +card.dataset.n;
+    if (t.hasAttribute('data-mech-man')) { delete MSEED[c.id + '.' + n]; const tmp = document.createElement('div'); tmp.innerHTML = mechApp(c, n); const nc = tmp.firstElementChild; card.replaceWith(nc); return; }
+    if (t.hasAttribute('data-mech-new')) { MSEED[c.id + '.' + n] = rnd9(); const tmp = document.createElement('div'); tmp.innerHTML = mechApp(c, n); const nc = tmp.firstElementChild; card.replaceWith(nc); return; }
+    const m = mechSet(c, n); let ok = 0;
+    $$('.mq3', card).forEach((li, j) => { const it = m.items[j], r = mechJudge(it, $('.inp', li).value); li.classList.remove('ok', 'ko', 'cmp'); li.classList.add(r); if (r === 'ok') ok++;
+      $('.mfb', li).innerHTML = r === 'ok' ? '✅' : r === 'cmp' ? `🔎 Compare avec : <span class="sol">${it.a}</span>` : `❌ ${it.irr && notIrr(it, $('.inp', li).value) ? 'Juste, mais la fraction n’est pas irréductible : simplifie-la. ' : ''}<span class="sol">${it.a}</span>`; });
+    $('.score', card).textContent = `${ok} bonne${ok > 1 ? 's' : ''} réponse${ok > 1 ? 's' : ''} sur 4`; });
   /* ---------- 4. s’entraîner : supports visuels générés ---------- */
   const SEEDS = {};
-  const genOf = (c, e) => { const k = c.id + e.id; if (!SEEDS[k]) SEEDS[k] = rnd9(); return TR.tr(e.gen, SEEDS[k]); };
+  const genOf = (c, e) => { const k = c.id + e.id; if (!SEEDS[k]) SEEDS[k] = fnv(c.id + '-' + e.id); return TR.tr(e.gen, SEEDS[k]); };
   function trCard(c, e, i) {
     const g = genOf(c, e), best = ((prog()[c.id] || {})[e.id] || {}).best;
     const inline = new Set(g.items.filter(it => g.support.includes(`data-k="${it.k}"`)).map(it => it.k));
@@ -271,6 +325,7 @@
   const glossaire = () => `<section class="chead2 c-brand"><a class="back" href="#/">← Accueil</a><h1>🔤 Glossaire visuel</h1><p>Les mots de chaque chapitre, avec un schéma, une définition et une phrase pour les réutiliser.</p></section>` + CH.map(c => `<h2 class="etape">${c.icone} Chapitre ${c.n} · ${esc(c.titre)}</h2><div class="words">${c.words.map(w => wordCard(w, c)).join('')}</div>`).join('');
   const donnees = () => `<section class="chead2 c-brand"><a class="back" href="#/">← Accueil</a><h1>💾 Mes données</h1><p>Ta progression reste sur cet appareil. Tu peux la sauvegarder dans un fichier, la recharger ailleurs ou l’effacer.</p></section>
     <div class="panel"><p><button class="btn" data-export>⬇️ Exporter ma progression</button></p><p><label class="btn ghost">⬆️ Importer un fichier<input type="file" accept="application/json" data-import hidden></label></p><p><button class="btn danger" data-clear>🗑️ Effacer ma progression</button></p><p class="small">Format : fichier JSON « maths-et-mcv-tle-progression ». Rien n’est envoyé sur Internet.</p></div>
+    <div class="panel"><h3>👩‍🏫 Mode professeur(e)</h3><p class="small">Affiche les corrigés (en rouge) sous chaque exercice, avec la page du manuel imprimé (la même chez l’élève et chez le professeur). À utiliser pour projeter au tableau : désactive-le avant de projeter aux élèves.</p><p><button class="btn ghost" data-prof aria-pressed="false">👩‍🏫 Activer / désactiver</button></p></div>
     <div class="panel"><h3>Taille du texte</h3><p><button class="btn ghost" data-size="1">Normale</button> <button class="btn ghost" data-size="1.15">Grande</button> <button class="btn ghost" data-size="1.3">Très grande</button></p></div>`;
   const apropos = () => `<section class="chead2 c-brand"><a class="back" href="#/">← Accueil</a><h1>À propos</h1></section><div class="panel prose"><p><b>Maths et MCV · Tle</b> accompagne le manuel du même nom pour les élèves de terminale professionnelle « Métiers de la relation client » (commerce, vente, accueil).</p><p>Il suit le programme de mathématiques de terminale professionnelle (arrêté du 3 février 2020, BO spécial n° 1 du 6 février 2020) pour les spécialités sans physique-chimie, y compris le module « Calculs commerciaux et financiers ». Le chapitre 7 traite une partie du programme complémentaire, pour les élèves qui préparent une poursuite d’études. Chaque chapitre indique ce qu’il reprend du manuel de 1re et ce qu’il approfondit (page « De la 1re à la terminale »).</p><p>Chaque chapitre part d’une situation du métier : un document à lire (Départ), une leçon en six temps avec une méthode visuelle animée, un exercice résolu puis le même à compléter (Méthodes), un simulateur, des exercices à support visuel qui changent à chaque essai, avec des indices et une correction qui explique l’erreur, des problèmes du métier et une évaluation au format CCF (45 minutes, notée sur 10, avec un appel). Trois sujets complets de CCF permettent de s’entraîner en temps réel. Chaque chapitre se télécharge aussi en PDF.</p><p><b>Données</b> : les données réelles sont sourcées dans chaque document (Fevad pour le commerce en ligne, Insee pour les prix, info.gouv.fr pour les taux du Livret A et du LEP, Banque de France pour les taux d’usure). Les entreprises, les prix et les enquêtes des autres exercices sont inventés, construits pour que les calculs tombent juste.</p><p><b>Auteur</b> : Tom Rougeaud, professeur de mathématiques-sciences, académie de Dijon. Contenu et application sous licence <b>CC BY-NC 4.0</b> : réutilisation libre, sans usage commercial, en citant l’auteur.</p><p class="small">Version ${DATA.version}. Le site interactif du programme complet reste disponible : <a href="../">Maths et MCV, tout le programme</a>.</p></div>`;
   const confid = () => `<section class="chead2 c-brand"><a class="back" href="#/">← Accueil</a><h1>Confidentialité</h1></section><div class="panel prose"><p><b>Aucune donnée personnelle n’est collectée.</b> Pas de compte, pas de cookie, pas de traceur, pas de publicité, pas de police ou de script chargé depuis un autre site.</p><p>Ta progression (exercices réussis, problèmes terminés, meilleures notes aux évaluations et aux sujets de CCF, taille du texte) est enregistrée uniquement dans la mémoire de ton navigateur (stockage local), sous des clés commençant par « mcvtle.v1. ». Elle ne quitte jamais ton appareil.</p><p>La lecture à voix haute utilise la voix installée sur ton appareil ; selon le système, elle peut fonctionner sans connexion.</p><p>Si tu installes l’appli sur ton écran d’accueil, ton navigateur garde sur ton appareil une copie des fichiers de ce site pour qu’elle s’ouvre aussi sans connexion. Ton choix « Plus tard » est mémorisé au même endroit que ta progression.</p><p>Tu peux à tout moment exporter ou effacer ces données depuis la page <a href="#/donnees">Mes données</a>. Effacer les données du site dans ton navigateur produit le même effet.</p></div>`;
@@ -312,7 +367,7 @@
     // départ
     if (t.dataset.dk != null && DEP) { const li = t.closest('.dq'), j = +li.dataset.j, q = DEP.d.qs[j], ok = +t.dataset.dk === q.ok; $$('.ch', li).forEach(b => b.classList.toggle('sel', b === t)); depAnswer(j, ok, ok ? `${bravo()} ${q.a !== q.choices[q.ok] ? `(${q.a})` : ''}` : '❌ Pas encore : relis le document.'); return; }
     if (t.hasAttribute('data-dv') && DEP) { const li = t.closest('.dq'), j = +li.dataset.j, q = DEP.d.qs[j], n = (+li.dataset.n || 0) + 1; li.dataset.n = n; const v = TR.verdict({ v: q.v, tol: q.tol }, $('.inp', li).value); depAnswer(j, v.ok, v.ok ? `${bravo()}` : n >= 2 ? `❌ Réponse : <b>${q.a}</b>` : '❌ Pas encore : relis le document et réessaie.'); return; }
-    if (t.hasAttribute('data-newdep')) { const c = byId[cur()]; const art = $('#dep'); const tmp = document.createElement('div'); tmp.innerHTML = departView(c); art.replaceWith($('#dep', tmp)); return; }
+    if (t.hasAttribute('data-newdep')) { const c = byId[cur()]; DEPRND[c.id] = 1; const art = $('#dep'); const tmp = document.createElement('div'); tmp.innerHTML = departView(c); art.replaceWith($('#dep', tmp)); return; }
     // leçon
     if (t.dataset.temps) { showTemps(t.closest('.nt'), false); return; }
     if (t.dataset.tout) { showTemps(t.closest('.nt'), true); return; }
@@ -329,7 +384,7 @@
       if (t.hasAttribute('data-check')) { checkTr(card); return; }
       if (t.hasAttribute('data-hint')) { hint(card, genOf(c, en).hints); return; }
       if (t.hasAttribute('data-sol')) { const g = genOf(c, en); $('.fbs', card).insertAdjacentHTML('beforeend', `<p class="sol">👁️ ${g.items.map(it => `${it.k}. ${it.a}`).join(' ; ')}</p>`); t.remove(); return; }
-      if (t.hasAttribute('data-new')) { SEEDS[c.id + en.id] = rnd9(); const tmp = document.createElement('div'); tmp.innerHTML = trCard(c, en, trAll(c).indexOf(en)); const nc = tmp.firstElementChild; card.replaceWith(nc); mountTr(nc); return; } }
+      if (t.hasAttribute('data-new')) { SEEDS[c.id + en.id] = rnd9(); TRRND[c.id + en.id] = 1; const tmp = document.createElement('div'); tmp.innerHTML = trCard(c, en, trAll(c).indexOf(en)); const nc = tmp.firstElementChild; card.replaceWith(nc); mountTr(nc); return; } }
     const mc = t.closest('.ex2.meca');
     if (mc) { const c = byId[mc.dataset.c], m = c.plusloin.meca.find(x => x.id === mc.dataset.m);
       if (t.hasAttribute('data-check2')) { checkMeca(mc); return; }
@@ -365,7 +420,7 @@
     else if (e.target.matches('.rsi')) { e.preventDefault(); const all = $$('.rsi', e.target.closest('.rs')), i = all.indexOf(e.target); if (all[i + 1]) all[i + 1].focus(); else checkRs2(e.target.closest('.rs')); }
   });
   document.addEventListener('change', e => { if (e.target.matches('[data-import]')) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if (d.app !== APP) throw new Error('fichier d’une autre appli'); store.set('progression', d.progression || {}); if (d.preferences) store.set('preferences', d.preferences); applyPrefs(); alert('Progression importée.'); render(); } catch (err) { alert('Fichier non reconnu : ' + err.message); } }; r.readAsText(f); } });
-  function applyPrefs() { document.documentElement.style.setProperty('--z', prefs().texte || 1); }
+  function applyPrefs() { document.documentElement.style.setProperty('--z', prefs().texte || 1); document.body.classList.toggle('profmode', PROFON()); const b = document.querySelector('[data-prof]'); if (b) b.setAttribute('aria-pressed', PROFON() ? 'true' : 'false'); }
   window.addEventListener('hashchange', render);
   /* pour les tests automatiques : lecture seule des tirages en cours */
   window.MCVAPP = { seeds: SEEDS, dep: () => DEP && DEP.d };
