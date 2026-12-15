@@ -25,3 +25,13 @@ python3 test-app3.py ../index.html     # test de bout en bout (ordinateur et té
 La version professeur (`build/maths-et-mcv-1re-professeur.pdf`) n’est pas publiée.
 
 Tom Rougeaud · licence CC BY-NC 4.0.
+
+## Parcours page par page du manuel (déc. 2026)
+**Attention : les sources de l’appli 1re publiée (nouvelle charte, mécaniques, mode professeur…) ont été perdues avec un ancien environnement de travail** ; les dossiers `content1/`, `gen3.js`, `app/app3.js` de ce dépôt correspondent à une version antérieure et ne reconstruisent PAS le manuel PDF publié (170 pages au lieu de 176). Seul `index.html` publié fait foi.
+Le parcours « page par page » est donc appliqué directement à l’`index.html` publié, avec les scripts du dossier `parcours/` :
+1. `releve_pages.py` : relève, dans le PDF publié, les blocs de chaque page (ordre de haut en bas) → `pages1.json` (148 exercices retrouvés sur 148).
+2. `registre_exercices.js` : pour chaque numéro d’exercice du manuel, générateur et graine → `registre1.json`.
+3. `verifier_exercices.js` : vérifie que les nombres des tirages se retrouvent sur la page du PDF.
+4. `appliquer_parcours.py <index publié> <sortie>` : remplace l’appli par la version « une page du manuel = un écran » (`parcours.js`, `parcours.css`).
+5. `test-parcours.py <index.html> <manuel.pdf> [largeur]` : 140 écrans, numéros, encarts, nombres du manuel, bascule aléatoire.
+Pour refaire : partir de l’`index.html` publié avant cette étape (commit ce904ee).
