@@ -20,8 +20,15 @@ node test-train.js                     # documents de départ, exercices visuels
 node lint3.js                          # contrôles pédagogiques (phrases, consignes, mots interdits, format CCF, supports)
 python3 make3.py                       # manuel élève + professeur + PDF par chapitre + sujets de CCF → build/
 node build-app3.js ../index.html       # l’appli en un seul fichier
-python3 test-app3.py "$PWD/../index.html"   # test de bout en bout (ordinateur et téléphone)
+python3 test-app3.py "$PWD/../index.html"   # test de bout en bout (ordinateur et téléphone), page par page
+python3 test-manuel.py "$PWD/../index.html" "$PWD/../pdf/maths-et-mcv-tle.pdf"   # nombres de l’appli = nombres du PDF publié
 ```
+
+## L’appli suit le manuel page par page
+- Le sommet de chaque chapitre (`#/c1`) liste toutes les pages du manuel imprimé ; chaque page a son écran (`#/c1/p22`) avec un bandeau fixe « Page 22 du manuel », les mêmes numéros d’exercices que le papier et, au-dessus de chaque élément, un encart « type de contenu » (point de départ, leçon, méthode, entraînement, rappel, problème, évaluation…). Ce qui n’est pas dans le manuel est dans `#/cX/bonus` (« hors manuel »).
+- Par défaut, l’appli affiche **les nombres du manuel** (graine = FNV-1a de l’identifiant, comme `seedOf`) ; le commutateur « Ceux du manuel / Aléatoires » (et le bouton de chaque carte) donne d’autres nombres.
+- La correspondance pages ↔ contenus est dans `content/pages3.json`, produit par `node relever-pages.js` à partir de `content/ref3.json` (pages et numéros relevés dans l’ancien index.html) et du **PDF publié** `pdf/maths-et-mcv-tle.pdf` (`pdftotext` page par page).
+- ⚠️ Les sources du manuel (`make3.py`, `gen3.js`) sont en retard sur le PDF publié (176 pages, avec les cartes « 🔧 Mécanique » de `shared/mech.js`) : reconstruites, elles donnent 162 pages. Tant qu’elles ne sont pas remises à niveau, le PDF publié reste la référence de la pagination ; ne pas régénérer `pages3.json` depuis un autre PDF.
 
 La version professeur (`build/maths-et-mcv-tle-professeur.pdf`) n’est pas publiée.
 

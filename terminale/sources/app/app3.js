@@ -9,6 +9,17 @@
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const CH = DATA.chapitres, byId = Object.fromEntries(CH.map(c => [c.id, c]));
   const rnd9 = () => Math.floor(Math.random() * 1e9);
+  /* ---------- pages du manuel imprimé (content/pages3.json, relevées sur le PDF publié) ----------
+     pages[p] = liste d’éléments dans l’ordre de la page : ['op'], ['pont'], ['auto'], ['dep'], ['n', notion, 'd|v|r'], ['mots'], ['rs', 1|2],
+     ['x', identifiant, numéro] (mécanique, exercice, problème, rappel), ['point'], ['ev'], ['evx', identifiant, numéro] */
+  const PX = DATA.pages || {}, PCH = PX.ch || {}, XTRA = PX.extra || {};
+  const pagesOf = c => (PCH[c.id] || { pages: {} }).pages;
+  const pageNums = c => Object.keys(pagesOf(c)).map(Number).sort((a, b) => a - b);
+  const findPg = (c, kind, id) => { const P = pagesOf(c); for (const p of pageNums(c)) if (P[p].some(it => it[0] === kind && (id == null || String(it[1]) === String(id)))) return p; return 0; };
+  const rawOf = (c, eid) => eid.slice(c.id.length + 1);                      // 'c1-m2' → 'm2'
+  /* numéros et pages des exercices dans le manuel (même structure qu’avant : REFD.num[id], REFD.pages[id], REFD.secs['c1-dep']) */
+  const REFD = { pages: {}, secs: {}, num: {} };
+  CH.forEach(c => { const P = pagesOf(c); pageNums(c).forEach(p => P[p].forEach(it => { if (it[0] === 'x' || it[0] === 'evx') { REFD.pages[it[1]] = p; REFD.num[it[1]] = it[2]; } else if (it[0] === 'dep') REFD.secs[c.id + '-dep'] = p; })); });
 
   /* ---------- stockage local, avec repli en mémoire ---------- */
   const MEM = {};
@@ -20,6 +31,10 @@
   const prog = () => store.get('progression', {});
   const setProg = (cid, ex, val) => { const p = prog(); p[cid] = p[cid] || {}; p[cid][ex] = Object.assign({}, p[cid][ex], val, { date: new Date().toISOString().slice(0, 10) }); store.set('progression', p); };
   const prefs = () => store.get('preferences', { texte: 1 });
+  /* nombres du manuel (même graine que la fabrication du PDF : FNV-1a 32 bits) ou nombres aléatoires (projection, différenciation) */
+  const fnv = t => { let h = 2166136261; for (const ch of t) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const alea = () => !!store.get('modeAlea', false);
+  const seedFor = key => alea() ? rnd9() : fnv(key);
 
   /* ---------- lecture à voix haute (voix de l’appareil, rien n’est envoyé) ---------- */
   const canSpeak = 'speechSynthesis' in window;
@@ -48,21 +63,143 @@
   }
 
   /* ---------- chapitre ---------- */
-  const TABS = [['depart', '🚀 Départ'], ['lecon', '📘 Leçon'], ['methodes', '🧭 Méthodes'], ['entrainement', '✏️ S’entraîner'], ['problemes', '🧩 Problèmes'], ['evaluer', '🎯 S’évaluer']];
+  /* ---------- le chapitre, dans l’ordre exact du manuel imprimé ----------
+     Une « page » de l’appli = une page du manuel (mêmes exercices, mêmes numéros, même ordre).
+     L’évaluation (2 pages dans le manuel) forme un seul écran, car elle se rend d’un seul coup. */
   const pdfOf = c => DATA.pdfch ? DATA.pdfch.replace('{n}', c.n) : '';
-  function chapter(c, tab) {
-    tab = TABS.some(t => t[0] === tab) ? tab : 'depart';
-    const head = `<section class="chead2 c-${c.col}"><a class="back" href="#/">← Chapitres</a><p class="ck">Chapitre ${c.n} · ${esc(c.dom)}</p><h1>${c.icone} ${esc(c.titre)}</h1><p class="sous">${esc(c.sous || '')}</p>
-      <p class="hbtns">${pdfOf(c) ? `<a class="btn ghost" href="${pdfOf(c)}" download>📄 PDF du chapitre</a>` : ''}<button class="btn ghost" data-sais>✅ Je sais faire</button></p><div class="saisbox" hidden>${saisList(c)}</div></section>
-      <nav class="tabs c-${c.col}" role="tablist">${TABS.map(([k, l]) => `<a role="tab" href="#/${c.id}/${k}" class="${k === tab ? 'on' : ''}" aria-selected="${k === tab}">${l}</a>`).join('')}</nav>`;
-    let body = '';
-    if (tab === 'depart') body = departView(c);
-    if (tab === 'lecon') body = leconView(c);
-    if (tab === 'methodes') body = methodesView(c);
-    if (tab === 'entrainement') body = `<p class="hint">Chaque exercice a un support à compléter. Les nombres changent à chaque essai : <b>🔄 Nouveaux nombres</b>. Bloqué ? Demande un indice.</p>` + mechSection(c) + `<h2 class="mech-h">✏️ Je m’entraîne avec des supports</h2>` + c.entraine.map((e, i) => trCard(c, e, i)).join('') + plusLoin(c);
-    if (tab === 'problemes') body = `<p class="hint">Je lis tout l’énoncé, je surligne les données, je dis avec mes mots ce que je cherche. Puis je réponds question par question.</p>` + c.probs.map((p, i) => probCard(c, p, i + 4)).join('');
-    if (tab === 'evaluer') body = evalView(c);
-    return head + `<div class="tabbody">${body}</div>` + `<nav class="chnav">${c.n > 1 ? `<a href="#/c${c.n - 1}">← Chapitre ${c.n - 1}</a>` : '<span></span>'}${c.n < CH.length ? `<a href="#/c${c.n + 1}">Chapitre ${c.n + 1} →</a>` : ''}</nav>`;
+  function steps(c) {
+    const P = pagesOf(c), out = [];
+    pageNums(c).forEach(p => {
+      const items = P[p] || [];
+      /* page sans contenu propre (2e page d’évaluation) : rattachée à l’évaluation qui précède, sinon ignorée */
+      if (!items.length) { const l = out[out.length - 1]; if (l && l.ev) l.to = p; return; }
+      const isEv = items.some(it => it[0] === 'ev' || it[0] === 'evx');
+      if (isEv) { const last = out[out.length - 1]; if (last && last.ev) { last.to = p; last.items = last.items.concat(items); } else out.push({ p, to: p, ev: true, items }); }
+      else out.push({ p, to: p, items });
+    });
+    return out;
+  }
+  const pgTxt = st => st.to > st.p ? `${st.p}–${st.to}` : `${st.p}`;
+  /* exercices « autres nombres » et rappels : même générateur que l’exercice d’origine, graine propre (celle du manuel) */
+  const XCACHE = {};
+  const xEx = (c, raw) => { const eid = c.id + '-' + raw, x = XTRA[eid]; if (!x) return null; if (XCACHE[eid]) return XCACHE[eid];
+    const [sc, se] = x.src.split('-'), so = byId[sc] && byId[sc].entraine.find(e => e.id === se);
+    return XCACHE[eid] = { id: raw, gen: x.gen, lc: so ? so.lc : '', x: 1, rap: x.lab !== 'var', lab: x.lab, srcNum: REFD.num[x.src] }; };
+  const isEx = raw => /^e\d+$/.test(raw);
+  /* éléments d’une page regroupés : les parties « je découvre » et « je vois » d’une même notion forment un seul bloc */
+  function groupItems(items) {
+    const out = [];
+    items.forEach(it => { const last = out[out.length - 1];
+      if (it[0] === 'n' && last && last[0] === 'n' && last[1] === it[1]) last[2] += it[2]; else out.push(it[0] === 'n' ? ['n', it[1], it[2]] : it); });
+    return out;
+  }
+  const PARTS = { d: 'je découvre, je comprends', v: 'je vois', r: 'je retiens' };
+  const partsTxt = ps => [...ps].map(k => PARTS[k]).join(', ');
+  /* icône et intitulé d’un élément d’une page du manuel */
+  function itemInfo(c, it) {
+    const [k, id, num] = it;
+    if (k === 'op') return ['🎬', 'Ouverture du chapitre · au travail'];
+    if (k === 'pont') return ['🔗', 'De la 1re à la terminale'];
+    if (k === 'auto') return ['⚡', 'Automatismes'];
+    if (k === 'dep') return ['🚀', 'Point de départ'];
+    if (k === 'n') return ['📘', `Notion ${id} · ${c.notions[+id - 1].titre} (${partsTxt(it[2])})`];
+    if (k === 'mots') return ['🔤', 'Les mots à connaître'];
+    if (k === 'rs') return [+id === 1 ? '🧭' : '✍️', +id === 1 ? `Méthode · exercice résolu · ${c.resolus[0].titre}` : `Méthode · à toi · ${c.resolus[1].titre.replace(/^À toi : /, '')}`];
+    if (k === 'x' || k === 'evx') { const raw = rawOf(c, id), t = raw[0];
+      if (t === 'm') { const m = mechSet(c, +raw.slice(1)); return ['🔧', `Exercice ${num} · Mécanique${m ? ' · ' + m.titre : ''}`]; }
+      if (t === 'p' && /^p\d+$/.test(raw)) { const p = findP(c, raw); return ['🧩', `Exercice ${num} · ${p ? p.titre : ''}`]; }
+      const e = isEx(raw) ? c.entraine.find(x => x.id === raw) : xEx(c, raw); return [e && e.rap ? '🔁' : '✏️', `${k === 'evx' ? 'Pour t’entraîner encore' : 'Exercice ' + num}${e ? ' · ' + genOf(c, e).titre : ''}`]; }
+    if (k === 'point') return ['✅', 'Je sais faire'];
+    return ['🎯', 'S’évaluer au format CCF'];
+  }
+  /* une page est « faite » quand tout ce qui s’y suit (point de départ, exercice, problème, évaluation) est fait */
+  function itemDone(c, it) {
+    const [k, id] = it, p = prog()[c.id] || {};
+    if (k === 'dep') return !!(p.dep || {}).ok;
+    if (k === 'ev') return ((p.ev || {}).best) != null;
+    if (k === 'x') { const raw = rawOf(c, id); if (isEx(raw) || /^p\d+$/.test(raw)) return doneOf(c, raw); }
+    return null;                                                             // non suivi (leçon, mécanique, rappels…)
+  }
+  function stepDone(c, st) { const r = (st.ev ? [['ev', '']] : st.items).map(it => itemDone(c, it)).filter(v => v != null); return r.length ? r.every(Boolean) : null; }
+  const lastPg = c => (store.get('dernierePage', {}) || {})[c.id];
+
+  /* en-tête du chapitre (sans onglets : le déroulé est celui du manuel) */
+  const chHead = c => `<section class="chead2 c-${c.col}"><a class="back" href="#/">← Chapitres</a><p class="ck">Chapitre ${c.n} · ${esc(c.dom)}</p><h1>${c.icone} ${esc(c.titre)}</h1><p class="sous">${esc(c.sous || '')}</p>
+      <p class="hbtns">${pdfOf(c) ? `<a class="btn ghost" href="${pdfOf(c)}" download>📄 PDF du chapitre</a>` : ''}<button class="btn ghost" data-sais>✅ Je sais faire</button></p><div class="saisbox" hidden>${saisList(c)}</div></section>`;
+
+  /* sommaire du chapitre : la liste des pages du manuel, dans l’ordre */
+  function overview(c) {
+    const S = steps(c); if (!S.length) return `<p class="panel">Le déroulé de ce chapitre n’est pas disponible.</p>`;
+    const lp = lastPg(c), go = lp && S.some(s => s.p === lp) ? lp : S[0].p, first = go === S[0].p;
+    const rows = S.map(st => { const d = stepDone(c, st), its = st.ev ? [['ev', '']] : groupItems(st.items);
+      return `<a class="pgrow c-${c.col}${d ? ' done' : ''}" href="#/${c.id}/p${st.p}"><span class="pgn"><small>page</small>${pgTxt(st)}</span><span class="pgl">${its.map(it => { const [ic, t] = itemInfo(c, it); return `<span class="pgl1"><i>${ic}</i>${esc(t)}</span>`; }).join('')}</span><span class="pgd" aria-label="${d ? 'fait' : ''}">${d ? '✓' : '›'}</span></a>`; }).join('');
+    return `<div class="panel pgintro"><p><b>📖 L’appli suit le manuel imprimé, page par page.</b> Chaque écran porte le numéro de la page du manuel : <b>pages ${S[0].p} à ${S[S.length - 1].to}</b> pour ce chapitre. Même ordre, mêmes numéros d’exercices que sur le papier.</p><p><a class="btn big" href="#/${c.id}/p${go}">${first ? `▶ Commencer à la page ${S[0].p}` : `↩ Reprendre à la page ${go}`}</a></p></div>
+      <h2 class="etape">Les pages du chapitre ${c.n}</h2><nav class="pgl-list" aria-label="Pages du chapitre">${rows}</nav>
+      <h2 class="etape">Dans l’appli, en plus du manuel</h2><p class="small">Ces écrans n’existent pas dans le manuel imprimé : ils sont là pour aller plus loin.</p><p><a class="btn ghost" href="#/${c.id}/bonus">🎛️ Simulateur « Je manipule » et exercices en plus</a> <a class="btn ghost" href="#/de-1re">🔗 De la 1re à la terminale</a></p>`;
+  }
+
+  /* encart « type de contenu » : dit à l’élève s’il est dans la leçon, la méthode, un exercice, l’évaluation… */
+  const KIND = { op: ['k-ouv', '🎬', 'Ouverture du chapitre'], pont: ['k-pon', '🔗', 'Point de départ · lien avec la 1re'], auto: ['k-bil', '⚡', 'Automatismes · calcul mental'], dep: ['k-dep', '🚀', 'Point de départ'],
+    mots: ['k-mot', '🔤', 'Leçon · les mots à connaître'], rs1: ['k-met', '🧭', 'Méthode · exercice résolu'], rs2: ['k-met', '✍️', 'Méthode · à toi, je complète'],
+    m: ['k-mec', '🔧', 'Entraînement · mécanique (calculs)'], e: ['k-exo', '✏️', 'Exercice'], xv: ['k-exo', '✏️', 'Exercice · autres nombres'], xr: ['k-rap', '🔁', 'Exercice · je me rappelle'], p: ['k-pbm', '🧩', 'Problème'],
+    point: ['k-bil', '✅', 'Bilan · je sais faire'], ev: ['k-eva', '🎯', 'Évaluation'], evx: ['k-exo', '✏️', 'Pour t’entraîner encore · hors barème'] };
+  function kindOf(c, it) { const [k, id] = it;
+    if (k === 'n') return ['k-lec', '📘', 'Leçon · ' + partsTxt(it[2])];
+    if (k === 'rs') return KIND['rs' + id];
+    if (k === 'evx') return KIND.evx;
+    if (k === 'x') { const raw = rawOf(c, id); if (/^m\d+$/.test(raw)) return KIND.m; if (/^p\d+$/.test(raw)) { const p = findP(c, raw); return ['k-pbm', '🧩', p && p.defi ? 'Problème · défi' : 'Problème · ' + (ET[p && p.etape] || 'Je résous')]; } if (isEx(raw)) return KIND.e; const e = xEx(c, raw); return e && e.rap ? KIND.xr : KIND.xv; }
+    return KIND[k]; }
+  const kindTag = (c, it, num) => { const t = kindOf(c, it); return t ? `<p class="kindtag ${t[0]}"><span aria-hidden="true">${t[1]}</span> ${t[2]}${num ? ` · n° ${num}` : ''}</p>` : ''; };
+  const xLab = (c, e) => !e || !e.x ? '' : e.rap ? `<p class="xlab">🔁 Je me rappelle · ${esc(e.lab)}</p>` : `<p class="xlab">🔄 Autres nombres${e.srcNum ? ' · comme l’exercice ' + e.srcNum : ''}</p>`;
+  function renderItem(c, it) { const h = renderItem0(c, it); return h ? kindTag(c, it, it[0] === 'x' || it[0] === 'evx' ? it[2] : '') + h : h; }
+  function renderItem0(c, it) {
+    const [k, id] = it;
+    if (k === 'op') return openingApp(c);
+    if (k === 'pont') return pontApp(c);
+    if (k === 'auto') return autoApp(c);
+    if (k === 'dep') return depApp(c);
+    if (k === 'n') return leconArt(c, c.notions[+id - 1], +id - 1, it[2]);
+    if (k === 'mots') return motsApp(c);
+    if (k === 'rs') return rsApp(c, +id);
+    if (k === 'x' || k === 'evx') { const raw = rawOf(c, id), n = +raw.slice(1);
+      if (/^m\d+$/.test(raw)) return mechApp(c, n);
+      if (/^p\d+$/.test(raw)) return probCard(c, findP(c, raw), it[2]);
+      const e = isEx(raw) ? c.entraine.find(x => x.id === raw) : xEx(c, raw); return e ? xLab(c, e) + trCard(c, e, c.entraine.indexOf(e)) : ''; }
+    if (k === 'point') return `<article class="pt c-${c.col}"><div class="ex-h"><span class="num2">✅</span><span class="ex-t">Je sais faire</span></div><p class="cons">Je coche quand je sais faire seul. L’appli coche aussi cette liste au fil des réussites.</p>${saisList(c)}</article>`;
+    return '';
+  }
+  /* une page du manuel : bandeau fixe « Page X », puis ses éléments dans l’ordre */
+  function pageView(c, p) {
+    const S = steps(c), i = S.findIndex(s => p >= s.p && p <= s.to); if (i < 0) return overview(c);
+    const st = S[i], prev = S[i - 1], next = S[i + 1], mem = store.get('dernierePage', {}) || {}; mem[c.id] = st.p; store.set('dernierePage', mem);
+    const last = S[S.length - 1].to, first = S[0].p;
+    const bar = `<div class="pgbar c-${c.col}" role="navigation" aria-label="Page du manuel"><a class="pgb-s" href="${prev ? `#/${c.id}/p${prev.p}` : `#/${c.id}`}" aria-label="${prev ? 'Page précédente, page ' + prev.p : 'Sommaire du chapitre'}"><span aria-hidden="true">‹</span> ${prev ? 'p. ' + prev.p : 'Sommaire'}</a>
+      <a class="pgb-m" href="#/${c.id}" aria-label="Sommaire du chapitre"><b>📖 ${st.to > st.p ? 'Pages ' : 'Page '}${pgTxt(st)}</b><small>du manuel · chap. ${c.n} (p. ${first}–${last}) · ☰ sommaire</small></a>
+      <a class="pgb-s" href="${next ? `#/${c.id}/p${next.p}` : `#/${c.id}`}" aria-label="${next ? 'Page suivante, page ' + next.p : 'Fin du chapitre'}">${next ? 'p. ' + next.p : 'Fin'} <span aria-hidden="true">›</span></a></div>`;
+    const evx = st.ev ? st.items.filter(it => it[0] === 'evx') : [];
+    const body = st.ev ? kindTag(c, ['ev', '']) + evalView(c) + (evx.length ? `<h2 class="etape">✏️ Pour t’entraîner encore <span class="sk-ex">· hors barème · page${evx.length && st.to > st.p ? 's' : ''} ${pgTxt(st)}</span></h2>` + evx.map(it => renderItem(c, it)).join('') : '') : groupItems(st.items).map(it => renderItem(c, it)).join('');
+    const nextIt = next && (next.ev ? ['ev', ''] : groupItems(next.items)[0]);
+    const nav = `<nav class="nextstep c-${c.col}">${next ? `<p>Page suivante du manuel</p><a class="btn big" href="#/${c.id}/p${next.p}">Page ${next.p} · ${esc(itemInfo(c, nextIt)[1])} →</a>`
+      : `<p>Chapitre ${c.n} terminé ? Bravo !</p><a class="btn big" href="#/${c.id}">↺ Sommaire du chapitre</a>`}${prev ? `<p class="pgback"><a href="#/${c.id}/p${prev.p}">← Page ${prev.p}</a></p>` : ''}</nav>`
+      + (next ? '' : `<p class="chnav2">${c.n > 1 ? `<a href="#/${CH[c.n - 2].id}">← Chapitre ${c.n - 1}</a>` : '<span></span>'}${c.n < CH.length ? `<a href="#/${CH[c.n].id}">Chapitre ${c.n + 1} →</a>` : ''}</p>`);
+    const hasNb = !st.ev && st.items.some(it => ['dep', 'auto'].includes(it[0]) || (it[0] === 'x' && !/^p\d+$/.test(rawOf(c, it[1]))));
+    const mode = hasNb ? `<p class="modebar" role="group" aria-label="Nombres des exercices"><span>Nombres :</span><button class="btn sm ${alea() ? 'ghost' : ''}" data-nombres="manuel" aria-pressed="${!alea()}">📖 Ceux du manuel</button><button class="btn sm ${alea() ? '' : 'ghost'}" data-nombres="alea" aria-pressed="${alea()}">🎲 Aléatoires</button></p>` : '';
+    return bar + mode + `<div class="tabbody pgbody">${body}</div>` + nav;
+  }
+  /* « hors manuel » : simulateur et exercices en plus */
+  const bonusView = c => `<p class="hint">📎 <b>Hors manuel.</b> Ces écrans n’existent pas dans le manuel imprimé. Le déroulé du manuel, page par page, est dans <a href="#/${c.id}">le sommaire du chapitre</a>.</p><h2 class="etape">🎛️ Je manipule</h2><div id="wg" class="c-${c.col}"></div>` + plusLoin(c);
+  /* anciens liens (onglets) : ils mènent à la page du manuel qui convient */
+  function chapter(c, sub) {
+    let p = 0;
+    if (/^p\d+$/.test(sub || '')) p = +sub.slice(1);
+    else if (sub === 'bonus') return chHead(c) + bonusView(c);
+    else if (sub === 'depart') p = findPg(c, 'dep');
+    else if (sub === 'lecon') p = findPg(c, 'n', 1);
+    else if (sub === 'methodes') p = findPg(c, 'rs', 1);
+    else if (sub === 'entrainement') p = findPg(c, 'x', c.id + '-m1') || findPg(c, 'x', c.id + '-e1');
+    else if (sub === 'problemes') p = findPg(c, 'x', c.id + '-p1');
+    else if (sub === 'evaluer') p = findPg(c, 'ev');
+    return chHead(c) + (p ? pageView(c, p) : overview(c));
   }
 
   /* ---------- « De la 1re à la terminale » ---------- */
@@ -72,7 +209,7 @@
 
   /* ---------- zone « Automatismes » : 5 questions flash, nouvelles à chaque tirage ---------- */
   const AUTOS = {};
-  const autoApp = c => { if (!window.MCVA) return ''; const seed = AUTOS[c.id] || (AUTOS[c.id] = rnd9()), qs = window.MCVA.gen(c.id, seed);
+  const autoApp = c => { if (!window.MCVA) return ''; const seed = AUTOS[c.id] != null ? AUTOS[c.id] : (AUTOS[c.id] = seedFor(c.id + '-auto')), qs = window.MCVA.gen(c.id, seed);
     return `<article class="auto c-${c.col}" data-c="${c.id}"><div class="ex-h"><span class="num2">⚡</span><span class="ex-t">Automatismes · 5 minutes, sans calculatrice</span><button class="btn sm ghost" data-auto-new>🔄 Nouvelles questions</button></div><p class="cons">Les automatismes de terminale, les prérequis du chapitre et un intérêt simple. Réponds de tête, puis vérifie.</p><ol class="auto-q">${qs.map((q, j) => `<li class="aq" data-j="${j}"><p>${q.t}</p>${q.choices ? `<span class="chs">${q.choices.map((ch, k) => `<button class="ch" data-ak="${k}">${ch}</button>`).join('')}</span>` : `<input class="inp" inputmode="decimal" autocomplete="off" aria-label="Réponse ${j + 1}">`}<span class="afb" aria-live="polite"></span></li>`).join('')}</ol><div class="ex-act"><button class="btn" data-auto-check>Vérifier</button><span class="score"></span></div></article>`; };
   document.addEventListener('click', e => { const ak = e.target.closest('.aq [data-ak]'); if (ak) { $$('.ch', ak.parentNode).forEach(b => b.classList.toggle('sel', b === ak)); return; } const t = e.target.closest('[data-auto-check],[data-auto-new]'); if (!t) return; const card = t.closest('.auto'), cid = card.dataset.c;
     if (t.hasAttribute('data-auto-new')) { AUTOS[cid] = rnd9(); const tmp = document.createElement('div'); tmp.innerHTML = autoApp(byId[cid]); card.replaceWith(tmp.firstElementChild); return; }
@@ -84,11 +221,13 @@
 
   /* ---------- 1. départ : la scène, puis un document interactif ---------- */
   let DEP = null;
-  function departView(c) {
-    const seed = DEPRND[c.id] ? rnd9() : fnv(c.id + '-dep'), d = TR.dep(c.depart, seed);
+  function openingApp(c) {
+    return `<article class="au3 c-${c.col}"><div class="au3-sc">${c.scene}</div><div class="au3-t"><p class="au3-k">💼 Au travail <span class="mt-r">${c.metier.roles.map(r => `<span>${r}</span>`).join('')}</span></p><p>${c.travail.question}</p><p class="small">${c.metier.txt}</p><div class="plan">${c.parties.map((p, k) => `<p class="plan-p${p.n.some(j => c.notions[j - 1].hp) ? ' plan-hp' : ''}"><span class="plan-l">${'ABCDE'[k]}</span><span><b>${p.t}</b><br><small>${p.n.map(j => `${j}. ${c.notions[j - 1].titre}`).join(' · ')}</small></span></p>`).join('')}</div><ul class="objs">${c.objectifs.map(o => `<li>🎯 ${o}</li>`).join('')}</ul></div></article>`;
+  }
+  function depApp(c) {
+    const seed = DEPRND[c.id] ? rnd9() : seedFor(c.id + '-dep'), d = TR.dep(c.depart, seed);
     DEP = { c, d, got: {} };
-    return `<article class="au3 c-${c.col}"><div class="au3-sc">${c.scene}</div><div class="au3-t"><p class="au3-k">💼 Au travail <span class="mt-r">${c.metier.roles.map(r => `<span>${r}</span>`).join('')}</span></p><p>${c.travail.question}</p><p class="small">${c.metier.txt}</p><div class="plan">${c.parties.map((p, k) => `<p class="plan-p${p.n.some(j => c.notions[j - 1].hp) ? ' plan-hp' : ''}"><span class="plan-l">${'ABCDE'[k]}</span><span><b>${p.t}</b><br><small>${p.n.map(j => `${j}. ${c.notions[j - 1].titre}`).join(' · ')}</small></span></p>`).join('')}</div><ul class="objs">${c.objectifs.map(o => `<li>🎯 ${o}</li>`).join('')}</ul></div></article>${pontApp(c)}${autoApp(c)}
-      <article class="dep c-${c.col}" id="dep"><div class="ex-h"><span class="num2">🚀</span><span class="ex-t">Point de départ · ${d.titre}</span><button class="btn sm ghost" data-newdep>🔄 Nouveau document</button></div>
+    return `<article class="dep c-${c.col}" id="dep"><div class="ex-h"><span class="num2">🚀</span><span class="ex-t">Point de départ · ${d.titre}</span><button class="btn sm ghost" data-newdep>🔄 Nouveau document</button></div>
       <p class="cons">Lis le document, puis réponds. ${d.qs.some(q => q.kind === 'tap') || d.qs.some(q => q.kind === 'qcm' && hasCells(d, q)) ? 'Pour certaines questions, <b>touche directement le document</b>.' : ''}</p>
       <div class="dep-g"><div class="dep-doc" id="dep-doc">${d.doc}</div><ol class="dep-q">${d.qs.map((q, j) => `<li class="dq" data-j="${j}"><p>${q.t}</p>${q.kind === 'tap' ? `<p class="tapme">👆 Touche la bonne case du tableau.</p>` : q.kind === 'qcm' ? `<span class="chs">${q.choices.map((ch, k) => `<button class="ch" data-dk="${k}">${ch}</button>`).join('')}</span>${hasCells(d, q) ? '<p class="tapme small">… ou touche le document.</p>' : ''}` : `<span class="qa-r"><input class="inp" inputmode="decimal" autocomplete="off" aria-label="Réponse ${j + 1}"><button class="btn sm" data-dv>Vérifier</button></span>`}<p class="qa-fb" aria-live="polite"></p></li>`).join('')}</ol></div>
       <p class="score" id="dep-score"></p></article>`;
@@ -106,34 +245,34 @@
   /* ---------- 2. leçon : six temps, un clic par temps ---------- */
   const TEMPS = [['decouvre', '🔎 Je découvre'], ['comprends', '💬 Je comprends'], ['vois', '👀 Je vois'], ['retiens', '📌 Je retiens'], ['exemple', '✏️ Exemple'], ['attention', '⚠️ Attention']];
   const AST = { vite: '⚡ Calculer vite', og: '🎯 Estimer', sens: '💡 Donner du sens', verif: '✅ Vérifier' };
-  function leconView(c) {
-    return c.notions.map((nt, i) => `<article class="nt c-${c.col}" id="nt${i + 1}" data-t="1"><p class="nt-k">Partie ${'ABCDE'[c.parties.findIndex(p => p.n.includes(i + 1))]} · ${c.parties.find(p => p.n.includes(i + 1)).t}${nt.hp ? ` <span class="hp">➕ Pour aller plus loin · ${nt.hp}</span>` : ''}</p><div class="lc-h"><span class="lc-n">${i + 1}</span>${nt.titre}</div>
-      <div class="tp tp-decouvre"><span class="t3">🔎 Je découvre</span><div class="tp-dg"><p>${nt.decouvre.txt}</p><div class="tp-img">${nt.decouvre.img}</div></div></div>
-      <div class="tp tp-comprends" hidden><span class="t3">💬 Je comprends</span>${sayBtn(`#nt${i + 1} .tp-comprends`)}${nt.comprends}</div>
-      <div class="tp tp-vois" hidden><span class="t3">👀 Je vois</span><button class="btn sm ghost replay" data-replay-vis>▶ Rejouer</button>${nt.vois}<p class="leg">${nt.voisLeg}</p></div>
-      <div class="tp tp-retiens" hidden><div class="lc-r"><span class="lc-t">📌 Je retiens</span>${nt.retiens}</div>${nt.wide || ''}</div>
-      <div class="tp tp-exemple" hidden><div class="lc-e"><span class="lc-t2">Exemple</span>${nt.exemple}</div></div>
-      <div class="tp tp-attention" hidden><div class="att">⚠️ <b>Attention</b> · ${nt.attention}</div><div class="ast3 ast-${nt.astuce.k}">${AST[nt.astuce.k]} · ${nt.astuce.t}</div></div>
-      <div class="ex-act"><button class="btn" data-temps="${i + 1}">${TEMPS[1][1]} ▶</button><button class="btn ghost" data-tout="${i + 1}">Tout afficher</button><span class="tpc">1 / 6</span></div></article>`).join('')
-      + `<article class="mk c-${c.col}"><div class="lc-h"><span class="lc-n">🔤</span>Les mots à connaître</div><table class="tbl mkt3"><tr><th>Le mot</th><th>Ce qu’il veut dire</th><th>Au travail</th></tr>${c.mots.map(r => `<tr><td class="mk-w">${r[0]}</td><td>${r[1]}</td><td class="mk-x">« ${r[2]} »</td></tr>`).join('')}</table></article>`;
-  }
+  /* une notion occupe deux pages du manuel : « je découvre, je comprends, je vois » puis « je retiens, exemple, attention » (parts : lettres d, v, r) */
+  const leconArt = (c, nt, i, parts) => {
+    const has = k => parts.includes(k), hid = k => k > 0 ? ' hidden' : '', tp = [];
+    if (has('d')) tp.push(['decouvre', '🔎 Je découvre', `<div class="tp-dg"><p>${nt.decouvre.txt}</p><div class="tp-img">${nt.decouvre.img}</div></div>`], ['comprends', '💬 Je comprends', `${sayBtn(`#nt${i + 1}${parts} .tp-comprends`)}${nt.comprends}`]);
+    if (has('v')) tp.push(['vois', '👀 Je vois', `<button class="btn sm ghost replay" data-replay-vis>▶ Rejouer</button>${nt.vois}<p class="leg">${nt.voisLeg}</p>`]);
+    if (has('r')) tp.push(['retiens', '📌 Je retiens', `<div class="lc-r"><span class="lc-t">📌 Je retiens</span>${nt.retiens}</div>${nt.wide || ''}`], ['exemple', '✏️ Exemple', `<div class="lc-e"><span class="lc-t2">Exemple</span>${nt.exemple}</div>`], ['attention', '⚠️ Attention', `<div class="att">⚠️ <b>Attention</b> · ${nt.attention}</div><div class="ast3 ast-${nt.astuce.k}">${AST[nt.astuce.k]} · ${nt.astuce.t}</div>`]);
+    const tps = tp.map(([k, lab, h], j) => `<div class="tp tp-${k}" data-lab="${lab}"${hid(j)}>${['retiens', 'exemple', 'attention'].includes(k) ? '' : `<span class="t3">${lab}</span>`}${h}</div>`).join('');
+    const head = has('d') ? `<p class="nt-k">Partie ${'ABCDE'[c.parties.findIndex(p => p.n.includes(i + 1))]} · ${c.parties.find(p => p.n.includes(i + 1)).t}${nt.hp ? ` <span class="hp">➕ Pour aller plus loin · ${nt.hp}</span>` : ''}</p><div class="lc-h"><span class="lc-n">${i + 1}</span>${nt.titre}</div>` : `<div class="lc-h"><span class="lc-n">${i + 1}</span>${nt.titre}</div>`;
+    return `<article class="nt c-${c.col}" id="nt${i + 1}${parts}" data-t="1">${head}${tps}${tp.length > 1 ? `<div class="ex-act"><button class="btn" data-temps="${i + 1}">${tp[1][1]} ▶</button><button class="btn ghost" data-tout="${i + 1}">Tout afficher</button><span class="tpc">1 / ${tp.length}</span></div>` : ''}</article>`;
+  };
+  const motsApp = c => `<article class="mk c-${c.col}"><div class="lc-h"><span class="lc-n">🔤</span>Les mots à connaître</div><table class="tbl mkt3"><tr><th>Le mot</th><th>Ce qu’il veut dire</th><th>Au travail</th></tr>${c.mots.map(r => `<tr><td class="mk-w">${r[0]}</td><td>${r[1]}</td><td class="mk-x">« ${r[2]} »</td></tr>`).join('')}</table></article>`;
   function showTemps(art, all) {
-    const tps = $$('.tp', art), n = all ? 6 : Math.min(6, (+art.dataset.t || 1) + 1);
+    const tps = $$('.tp', art), N = tps.length, n = all ? N : Math.min(N, (+art.dataset.t || 1) + 1);
     tps.forEach((tp, k) => { if (k < n && tp.hidden) { tp.hidden = false; if (tp.classList.contains('tp-vois')) playVis(tp); } });
-    art.dataset.t = n; $('.tpc', art).textContent = `${n} / 6`;
-    const b = $('[data-temps]', art); if (n >= 6) { b.disabled = true; b.textContent = '✓ Notion vue'; } else b.textContent = `${TEMPS[n][1]} ▶`;
+    art.dataset.t = n; $('.tpc', art).textContent = `${n} / ${N}`;
+    const b = $('[data-temps]', art); if (n >= N) { b.disabled = true; b.textContent = '✓ Page vue'; } else b.textContent = `${tps[n].dataset.lab} ▶`;
   }
   function playVis(box) { const s = $('svg.vis', box); if (!s) return; s.classList.remove('play'); void s.getBoundingClientRect(); s.classList.add('play'); }
 
   /* ---------- 3. méthodes : résolu pas à pas, résolu à compléter, simulateur ---------- */
   const norm = s => String(s).toLowerCase().replace(/[\s’'.]/g, '').replace(/€|%|min|cm|m$/g, '').normalize('NFD').replace(/[̀-ͯ]/g, '');
-  function methodesView(c) {
+  /* l’exercice résolu (k = 1) et le même à compléter (k = 2) sont sur la page 20 du manuel (ou deux pages voisines) */
+  function rsApp(c, kk) {
     const [r1, r2] = c.resolus;
     let k = 0;
-    const a1 = `<article class="rs c-${c.col}"><div class="rs-h"><span class="rs-k">Exercice résolu</span><span class="rs-t">${r1.titre}</span></div><div class="rs-en" id="rs0">${r1.enonce}${r1.doc ? `<div class="rs-doc">${r1.doc}</div>` : ''}${sayBtn('#rs0')}</div><table class="rs-t2"><tr><th>Ce que j’écris</th><th>Pourquoi je le fais</th></tr>${r1.rows.map((x, j) => `<tr class="step" ${j ? 'hidden' : ''}><td class="rs-w"><span class="rs-s">${j + 1}</span><span>${x[0]}</span></td><td class="rs-x">${x[1]}</td></tr>`).join('')}</table><div class="rs-act"><button class="btn" data-next>Étape suivante ▶</button><button class="btn ghost" data-all>Tout afficher</button></div><p class="rs-ver" hidden>🔁 <b>Je vérifie</b> · ${r1.verif}</p><p class="rs-rep" hidden>✅ ${r1.rep}</p></article>`;
+    if (kk === 1) return `<article class="rs c-${c.col}"><div class="rs-h"><span class="rs-k">Exercice résolu</span><span class="rs-t">${r1.titre}</span></div><div class="rs-en" id="rs0">${r1.enonce}${r1.doc ? `<div class="rs-doc">${r1.doc}</div>` : ''}${sayBtn('#rs0')}</div><table class="rs-t2"><tr><th>Ce que j’écris</th><th>Pourquoi je le fais</th></tr>${r1.rows.map((x, j) => `<tr class="step" ${j ? 'hidden' : ''}><td class="rs-w"><span class="rs-s">${j + 1}</span><span>${x[0]}</span></td><td class="rs-x">${x[1]}</td></tr>`).join('')}</table><div class="rs-act"><button class="btn" data-next>Étape suivante ▶</button><button class="btn ghost" data-all>Tout afficher</button></div><p class="rs-ver" hidden>🔁 <b>Je vérifie</b> · ${r1.verif}</p><p class="rs-rep" hidden>✅ ${r1.rep}</p></article>`;
     const fill = h => h.replace(/⟦([^⟧]+)⟧/g, (m, a) => `<input class="inp rsi" inputmode="${window.MCVR.needsText(a.replace(/<[^>]+>/g, '')) ? 'text' : 'decimal'}" data-k="${k++}" data-a="${esc(a.replace(/<[^>]+>/g, ''))}" aria-label="Case à compléter" size="${Math.max(4, Math.min(18, a.length + 1))}">`);
-    const a2 = `<article class="rs rs2 c-${c.col}" id="rs2"><div class="rs-h"><span class="rs-k">✍️ À toi</span><span class="rs-t">${r2.titre}</span></div><div class="rs-en">${r2.enonce}${r2.doc ? `<div class="rs-doc">${r2.doc}</div>` : ''}</div><table class="rs-t2"><tr><th>Ce que j’écris</th><th>Pourquoi je le fais</th></tr>${r2.rows.map((x, j) => `<tr><td class="rs-w"><span class="rs-s">${j + 1}</span><span>${fill(x[0])}</span></td><td class="rs-x">${x[1]}</td></tr>`).join('')}</table><div class="rs-act"><button class="btn" data-rs2>Vérifier mes cases</button><span class="score"></span></div><p class="rs-ver">🔁 <b>Je vérifie</b> · ${r2.verif}</p><p class="rs-rep" hidden>✅ ${r2.rep}</p></article>`;
-    return `<h2 class="etape">Une méthode, deux temps : je regarde, puis je fais</h2>` + a1 + a2 + `<h2 class="etape">🎛️ Je manipule</h2><div id="wg" class="c-${c.col}"></div>`;
+    return `<article class="rs rs2 c-${c.col}" id="rs2"><div class="rs-h"><span class="rs-k">✍️ À toi</span><span class="rs-t">${r2.titre}</span></div><div class="rs-en">${r2.enonce}${r2.doc ? `<div class="rs-doc">${r2.doc}</div>` : ''}</div><table class="rs-t2"><tr><th>Ce que j’écris</th><th>Pourquoi je le fais</th></tr>${r2.rows.map((x, j) => `<tr><td class="rs-w"><span class="rs-s">${j + 1}</span><span>${fill(x[0])}</span></td><td class="rs-x">${x[1]}</td></tr>`).join('')}</table><div class="rs-act"><button class="btn" data-rs2>Vérifier mes cases</button><span class="score"></span></div><p class="rs-ver">🔁 <b>Je vérifie</b> · ${r2.verif}</p><p class="rs-rep" hidden>✅ ${r2.rep}</p></article>`;
   }
   function checkRs2(art) {
     let ok = 0; const ins = $$('.rsi', art);
@@ -150,18 +289,18 @@
   const cur = () => location.hash.replace(/^#\/?/, '').split('/')[0];
 
   /* ---------- correspondance avec le manuel : pages, numéros d’exercices, données du manuel, mode professeur(e) ---------- */
-  const REFD = DATA.ref || { pages: {}, secs: {}, num: {} };
   const PROFON = () => !!prefs().prof;
   const profBox = html => `<div class="profbox"><b>✔️ Corrigé</b>${html}</div>`;
   const pgChip = pg => pg ? `<span class="pgref" title="Page du manuel imprimé (la même chez l’élève et chez le professeur)">📖 p. ${pg}</span>` : '';
   const DEPRND = {}, TRRND = {};
   const manB = attr => `<button class="btn sm ghost" ${attr}>📘 Données du manuel</button>`;
+  const inPage = () => /^#\/c\d+\/p\d+/.test(location.hash);
   function decorate(root) {
     const all = sel => [...(root.matches && root.matches(sel) ? [root] : []), ...root.querySelectorAll(sel)];
-    const stamp = (el, eid, withPg) => { const h = $('.ex-h', el); if (!h) return; const nn = REFD.num[eid]; let n2 = $('.num2', h); if (nn != null) { if (!n2) { n2 = document.createElement('span'); n2.className = 'num2'; h.prepend(n2); } n2.textContent = nn; } if (withPg && REFD.pages[eid]) h.insertAdjacentHTML('beforeend', pgChip(REFD.pages[eid])); };
+    const stamp = (el, eid, withPg) => { const h = $('.ex-h', el); if (!h) return; const nn = REFD.num[eid]; let n2 = $('.num2', h); if (nn != null) { if (!n2) { n2 = document.createElement('span'); n2.className = 'num2'; h.prepend(n2); } n2.textContent = nn; } if (withPg && !inPage() && REFD.pages[eid]) h.insertAdjacentHTML('beforeend', pgChip(REFD.pages[eid])); };
     all('.mech3[data-n]:not([data-dec])').forEach(el => { el.dataset.dec = 1; const c = byId[el.dataset.c], n = +el.dataset.n, eid = `${c.id}-m${n}`; stamp(el, eid, true);
       if (PROFON()) { const m = mechSet(c, n); if (m) el.insertAdjacentHTML('beforeend', profBox(`<ul class="pbl pk">${m.items.map(it => `<li><b>${it.k}.</b> ${it.a}</li>`).join('')}</ul>`)); } });
-    all('.ex2.tr[data-e]:not([data-dec])').forEach(el => { el.dataset.dec = 1; const c = byId[el.dataset.c], en = c.entraine.find(x => x.id === el.dataset.e); if (!en) return; stamp(el, `${c.id}-${en.id}`, true);
+    all('.ex2.tr[data-e]:not([data-dec])').forEach(el => { el.dataset.dec = 1; const c = byId[el.dataset.c], en = trAll(c).find(x => x.id === el.dataset.e); if (!en) return; stamp(el, `${c.id}-${en.id}`, true);
       if (TRRND[c.id + en.id]) { const a = $('.ex-act', el); if (a) a.insertAdjacentHTML('beforeend', manB('data-tr-man')); }
       if (PROFON()) { const g = genOf(c, en); el.insertAdjacentHTML('beforeend', profBox(`<ul class="pbl pk">${g.items.map(it => `<li><b>${it.k}.</b> ${it.x || it.a}</li>`).join('')}</ul>`)); } });
     all('.pb[data-p]:not([data-dec])').forEach(el => { el.dataset.dec = 1; const c = byId[el.dataset.c], p = findP(c, el.dataset.p, el.dataset.plus); if (!p) return; if (!el.dataset.plus) stamp(el, `${c.id}-${p.id}`, true);
@@ -169,17 +308,15 @@
     all('#dep:not([data-dec])').forEach(el => { el.dataset.dec = 1; const c = byId[cur()]; if (!c) return; const h = $('.ex-h', el); if (h && REFD.secs[c.id + '-dep']) h.insertAdjacentHTML('beforeend', pgChip(REFD.secs[c.id + '-dep']));
       if (DEPRND[c.id] && h) h.insertAdjacentHTML('beforeend', manB('data-dep-man'));
       if (PROFON() && DEP && DEP.d) el.insertAdjacentHTML('beforeend', profBox(`<ul class="pbl pk">${DEP.d.qs.map((q, j) => `<li><b>${j + 1}.</b> ${q.x || q.a}</li>`).join('')}</ul>`)); });
-    all('nav.tabs:not([data-dec])').forEach(el => { el.dataset.dec = 1; const m = /^#\/(c\d+)\/(\w+)/.exec(location.hash), c = m && byId[m[1]]; if (!c) return; const sf = { depart: 'dep', lecon: 'cours', methodes: 'meth', entrainement: 'x' }[m[2]], pg = sf && REFD.secs[c.id + '-' + sf]; if (pg) el.insertAdjacentHTML('afterend', `<p class="pgline">📖 Dans le manuel imprimé : à partir de la page ${pg}.</p>`); });
   }
   document.addEventListener('click', e => { const t = e.target.closest('[data-prof],[data-tr-man],[data-dep-man]'); if (!t) return;
     if (t.hasAttribute('data-prof')) { store.set('preferences', Object.assign(prefs(), { prof: PROFON() ? 0 : 1 })); applyPrefs(); render(); return; }
-    if (t.hasAttribute('data-dep-man')) { const c = byId[cur()]; delete DEPRND[c.id]; const art = $('#dep'), tmp = document.createElement('div'); tmp.innerHTML = departView(c); art.replaceWith($('#dep', tmp)); return; }
+    if (t.hasAttribute('data-dep-man')) { const c = byId[cur()]; delete DEPRND[c.id]; const art = $('#dep'), tmp = document.createElement('div'); tmp.innerHTML = depApp(c); art.replaceWith($('#dep', tmp)); return; }
     const card = t.closest('.ex2.tr'), c = byId[card.dataset.c], en = c.entraine.find(x => x.id === card.dataset.e), idx = [...card.parentNode.querySelectorAll('.ex2.tr')].indexOf(card); delete SEEDS[c.id + en.id]; delete TRRND[c.id + en.id];
     const tmp = document.createElement('div'); tmp.innerHTML = trCard(c, en, idx); const nc = tmp.firstElementChild; card.replaceWith(nc); mountTr(nc); });
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && decorate(n)))).observe($('#main'), { childList: true, subtree: true });
-  const fnv = s => { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
   const MSEED = {};
-  const mechSet = (c, n) => { const k = c.id + '.' + n; if (!(window.MCVT && window.MCVT.MECH && window.MCVT.MECH[k])) return null; return window.MCVT.mech(c.id, n, MSEED[k] != null ? MSEED[k] : fnv(`${c.id}-m${n}`)); };
+  const mechSet = (c, n) => { const k = c.id + '.' + n; if (!(window.MCVT && window.MCVT.MECH && window.MCVT.MECH[k])) return null; return window.MCVT.mech(c.id, n, MSEED[k] != null ? MSEED[k] : seedFor(`${c.id}-m${n}`)); };
   const mechApp = (c, n) => { const m = mechSet(c, n); if (!m) return '';
     return `<article class="mech3 c-${c.col}" data-c="${c.id}" data-n="${n}"><div class="ex-h"><span class="mech-b">🔧 Mécanique</span><span class="ex-t">${m.titre}</span><span class="lcref">notion ${n}</span></div><p class="cons">${m.consigne}</p><ol class="mech-l">${m.items.map((it, j) => `<li class="mq3" data-j="${j}"><span class="mq"><b>${it.k}.</b> ${it.t}</span><input class="inp" autocomplete="off" aria-label="Réponse ${it.k}" placeholder="ma réponse"><span class="mfb" aria-live="polite"></span></li>`).join('')}</ol><div class="ex-act"><button class="btn" data-mech-check>✔️ Je vérifie</button><button class="btn ghost" data-mech-new>🔄 Autres calculs</button>${MSEED[c.id + '.' + n] != null ? '<button class="btn ghost" data-mech-man>📖 Calculs du manuel</button>' : ''}<span class="score"></span></div></article>`; };
   const mechSection = c => `<h2 class="mech-h">🔧 Je m’entraîne à la mécanique</h2><p class="hint">Quatre petits calculs par notion, sans contexte. Ce sont ceux du manuel ; <b>🔄 Autres calculs</b> en propose de nouveaux.</p>` + c.notions.map((_, i) => mechApp(c, i + 1)).join('');
@@ -205,12 +342,12 @@
     $('.score', card).textContent = `${ok} bonne${ok > 1 ? 's' : ''} réponse${ok > 1 ? 's' : ''} sur 4`; });
   /* ---------- 4. s’entraîner : supports visuels générés ---------- */
   const SEEDS = {};
-  const genOf = (c, e) => { const k = c.id + e.id; if (!SEEDS[k]) SEEDS[k] = fnv(c.id + '-' + e.id); return TR.tr(e.gen, SEEDS[k]); };
+  const genOf = (c, e) => { const k = c.id + e.id; if (SEEDS[k] == null) SEEDS[k] = seedFor(c.id + '-' + e.id); return TR.tr(e.gen, SEEDS[k]); };
   function trCard(c, e, i) {
     const g = genOf(c, e), best = ((prog()[c.id] || {})[e.id] || {}).best;
     const inline = new Set(g.items.filter(it => g.support.includes(`data-k="${it.k}"`)).map(it => it.k));
     const below = g.items.filter(it => !inline.has(it.k));
-    return `<article class="ex2 tr c-${c.col}" id="ex-${e.id}" data-c="${c.id}" data-e="${e.id}" data-h="0"><div class="ex-h"><span class="num2">${i + 1}</span><span class="ex-t">${g.titre}</span><span class="lcref">notion ${e.lc}</span>${best != null ? `<span class="best">★ ${best}/${g.items.length}</span>` : ''}</div><p class="cons">${g.consigne}</p>
+    return `<article class="ex2 tr c-${c.col}" id="ex-${e.id}" data-c="${c.id}" data-e="${e.id}" data-h="0"><div class="ex-h"><span class="num2">${i + 1}</span><span class="ex-t">${g.titre}</span><span class="lcref">${e.x ? '' : 'notion ' + e.lc}</span>${best != null ? `<span class="best">★ ${best}/${g.items.length}</span>` : ''}</div><p class="cons">${g.consigne}</p>
       <div class="sup">${g.support}</div>${below.length ? `<div class="its3">${below.map(it => `<div class="it3" data-k="${it.k}"><b>${it.k}.</b>${it.qcm ? `<span class="chs">${it.qcm.choices.map((ch, k) => `<button class="ch" data-k="${k}">${ch}</button>`).join('')}</span>` : `<input class="inp" inputmode="decimal" autocomplete="off" aria-label="Réponse ${it.k}">`}<span class="itfb" aria-live="polite"></span></div>`).join('')}</div>` : ''}
       <div class="ex-act"><button class="btn" data-check>Vérifier</button><button class="btn ghost" data-hint>💡 Indice 1</button><button class="btn ghost" data-new>🔄 Nouveaux nombres</button><span class="score"></span></div><div class="hints"></div><div class="fbs" aria-live="polite"></div></article>`;
   }
@@ -259,7 +396,7 @@
       li.classList.toggle('ok', !!good); li.classList.toggle('ko', !good); fb.innerHTML = good ? '✅' : `❌ <span class="sol">${it.a}</span>`; if (good) ok++; });
     $('.score', card).textContent = `${ok} / ${m.n}`;
   }
-  const trAll = c => [...c.entraine, ...(c.plusTr || [])];
+  const trAll = c => [...c.entraine, ...(c.plusTr || []), ...Object.keys(XTRA).filter(k => k.startsWith(c.id + '-')).map(k => xEx(c, k.slice(c.id.length + 1)))];
   const plusLoin = c => { const nt = (c.plusTr || []).length, nm = c.plusloin.meca.length, np = c.plusloin.probs.length; if (!nt && !nm && !np) return ''; return `<details class="plus c-${c.col}"><summary>➕ Pour aller plus loin <span>${[nt ? nt + ' exercice' + (nt > 1 ? 's' : '') : '', nm ? nm + ' séries de calculs' : '', np ? np + ' problème' + (np > 1 ? 's' : '') : ''].filter(Boolean).join(', ')} en plus${c.plusNote ? ' · ' + c.plusNote : ''}</span></summary>${(c.plusTr || []).map((e, i) => trCard(c, e, c.entraine.length + i)).join('')}${c.plusloin.meca.map(m => mecaCard(c, m)).join('')}${c.plusloin.probs.map((p, i) => probCard(c, p, 'P' + (i + 1), true)).join('')}</details>`; };
 
   /* ---------- 5. problèmes ---------- */
@@ -344,7 +481,7 @@
     else if (parts[0] === 'confidentialite') html = confid();
     else html = home();
     $('#main').innerHTML = html; if (canSpeak) speechSynthesis.cancel();
-    $$('#main .ex2.tr').forEach(mountTr);
+    $$('#main .ex2.tr').forEach(mountTr); $$('#main .tp-vois:not([hidden])').forEach(playVis);
     $$('#main table').forEach(t => { if (!t.closest('.tscroll, .rs, .tk, .sh, .dep-doc, .sup')) { const w = document.createElement('div'); w.className = 'tscroll'; t.replaceWith(w); w.appendChild(t); } });
     const wg = $('#wg'); if (wg && window.MCVW && window.MCVW[parts[0]]) { try { window.MCVW[parts[0]](wg); } catch (err) { wg.innerHTML = '<p>Ce simulateur n’a pas pu démarrer sur cet appareil.</p>'; console.error(err); } }
     const ex = query && new URLSearchParams(query).get('ex'); if (ex && $('#ex-' + ex)) { $('#ex-' + ex).scrollIntoView({ block: 'start' }); $('#ex-' + ex).classList.add('flashy'); } else window.scrollTo(0, 0);
@@ -363,11 +500,12 @@
     }
     const t = e.target.closest('button, [data-say]'); if (!t) return;
     if (t.dataset.say) { const el = $(t.dataset.say); if (el) { const cl = el.cloneNode(true); cl.querySelectorAll('.kx').forEach(k => k.replaceWith(' ' + (k.dataset.t || '') + ' ')); cl.querySelectorAll('.say, .t3').forEach(b => b.remove()); speak(cl.textContent); } return; }
+    if (t.dataset.nombres) { store.set('modeAlea', t.dataset.nombres === 'alea'); [SEEDS, MSEED, AUTOS, DEPRND, TRRND].forEach(o => Object.keys(o).forEach(k => delete o[k])); render(); return; }
     if (t.hasAttribute('data-sais')) { const b = $('.saisbox'); b.hidden = !b.hidden; return; }
     // départ
     if (t.dataset.dk != null && DEP) { const li = t.closest('.dq'), j = +li.dataset.j, q = DEP.d.qs[j], ok = +t.dataset.dk === q.ok; $$('.ch', li).forEach(b => b.classList.toggle('sel', b === t)); depAnswer(j, ok, ok ? `${bravo()} ${q.a !== q.choices[q.ok] ? `(${q.a})` : ''}` : '❌ Pas encore : relis le document.'); return; }
     if (t.hasAttribute('data-dv') && DEP) { const li = t.closest('.dq'), j = +li.dataset.j, q = DEP.d.qs[j], n = (+li.dataset.n || 0) + 1; li.dataset.n = n; const v = TR.verdict({ v: q.v, tol: q.tol }, $('.inp', li).value); depAnswer(j, v.ok, v.ok ? `${bravo()}` : n >= 2 ? `❌ Réponse : <b>${q.a}</b>` : '❌ Pas encore : relis le document et réessaie.'); return; }
-    if (t.hasAttribute('data-newdep')) { const c = byId[cur()]; DEPRND[c.id] = 1; const art = $('#dep'); const tmp = document.createElement('div'); tmp.innerHTML = departView(c); art.replaceWith($('#dep', tmp)); return; }
+    if (t.hasAttribute('data-newdep')) { const c = byId[cur()]; DEPRND[c.id] = 1; const art = $('#dep'); const tmp = document.createElement('div'); tmp.innerHTML = depApp(c); art.replaceWith($('#dep', tmp)); return; }
     // leçon
     if (t.dataset.temps) { showTemps(t.closest('.nt'), false); return; }
     if (t.dataset.tout) { showTemps(t.closest('.nt'), true); return; }

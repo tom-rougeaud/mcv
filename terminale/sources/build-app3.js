@@ -24,9 +24,9 @@ const DECO = `<svg viewBox="0 0 840 300" preserveAspectRatio="xMidYMid slice" xm
 const CCF = require('./contentT/ccfT')(chk).map(sj => ({ id: sj.id, titre: sj.titre, lieu: sj.lieu, sit: sj.sit, prog: sj.prog, contexte: sj.contexte, grille: sj.grille, exos: sj.exos.map(x => ({ t: x.t, intro: x.intro, qs: x.qs.map(q => ({ t: q.t, comp: q.comp, pts: q.pts, a: q.a, v: q.v, tol: q.tol, lab: q.lab, appel: q.appel || '' })) })) }));
 if (errs) { console.error(errs + ' erreur(s) dans les sujets de CCF'); process.exit(1); }
 const PDFCCF = 'pdf/chapitres/maths-et-mcv-tle-sujets-ccf.pdf', HASCCF = fs.existsSync(path.join(path.dirname(OUT), PDFCCF));
-/* repères du manuel publié (pages, numéros d’exercices, sections) : relevés sur le PDF, voir content/ref3.json */
-const REF = (() => { try { return JSON.parse(rd('content/ref3.json')); } catch (e) { return { pages: {}, secs: {}, num: {} }; } })();
-const DATA = { version: '1.0 · octobre 2026', ref: REF, pdf: HASPDF ? PDF : '', pdfch: HASCH ? PDFCH : '', pdfccf: HASCCF ? PDFCCF : '', deco: DECO, chapitres: CH.map(slim), ccf: CCF };
+/* pages du manuel imprimé, relevées sur le PDF publié (python3/node relever-pages.js → content/pages3.json) */
+const PAGES = (() => { try { return JSON.parse(rd('content/pages3.json')); } catch (e) { console.error('⚠ content/pages3.json absent : lancer node relever-pages.js'); return {}; } })();
+const DATA = { version: '1.0 · octobre 2026', pages: PAGES, pdf: HASPDF ? PDF : '', pdfch: HASCH ? PDFCH : '', pdfccf: HASCCF ? PDFCCF : '', deco: DECO, chapitres: CH.map(slim), ccf: CCF };
 
 /* l’appli n’affiche pas les réponses dans les pointillés : on vide les attributs data-a */
 const nb = t => t.replace(/>([^<]*)</g, (m, x) => '>' + x.replace(/(\d) (%|€)/g, '$1\u00A0$2') + '<');
