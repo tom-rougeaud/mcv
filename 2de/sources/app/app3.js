@@ -1,5 +1,6 @@
 /* Maths et MCV · 2de — application (aucune donnée envoyée : tout reste sur l’appareil).
-   5 onglets par chapitre : Départ · Notions · Méthodes · Problèmes ; trois devoirs bilan sur 20 à part (pas d’évaluation par chapitre). */
+   Chaque chapitre suit le manuel imprimé page par page (écran « Page N du manuel », mêmes numéros d’exercices) ; trois devoirs bilan sur 20 à part.
+   Auteur : Tom Rougeaud · IA Claude Sonnet 5.5 (parcours page par page, nombres du manuel / aléatoires, encart « type de contenu » : décembre 2026). */
 (function () {
   'use strict';
   const DATA = JSON.parse(document.getElementById('mcv-data').textContent);
@@ -7,10 +8,21 @@
   const APP = 'mcv2de', VER = 'v1', KEY = k => `${APP}.${VER}.${k}`;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const PG = DATA.pages || {};
-  const pgChip = (c, k, id) => { const m = PG[c.id]; const v = m && (id == null ? m[k] : (m[k] || {})[id]); return v ? `<span class="pgref" title="Page du manuel imprimé">📖 p. ${v}</span>` : ''; };
+  /* ---------- pages du manuel imprimé (relevées à la fabrication du PDF : content/pages3.json) ---------- */
+  const PCH = (DATA.pages && DATA.pages.ch) || {}, SEC = (DATA.pages && DATA.pages.sec) || {};
+  const pagesOf = c => (PCH[c.id] || { pages: {} }).pages;
+  /* page du manuel où se trouve un élément : kind 'n' (notion), 'x' (exercice, id complet), 'op', 'auto', 'rs', 'job', 'point' */
+  const findPg = (c, kind, id) => { const P = pagesOf(c); for (const p of Object.keys(P).map(Number).sort((a, b) => a - b)) if (P[p].some(it => it[0] === kind && (id == null || String(it[1]) === String(id)))) return p; return 0; };
+  const pgChip = (c, k, id) => { const v = findPg(c, k, k === 'x' ? c.id + '-' + id : id); return v ? `<span class="pgref" title="Page du manuel imprimé">📖 p. ${v}</span>` : ''; };
+  /* numéro d’un exercice dans le manuel imprimé : raw = 'm1' (mécanique), 'e2', 's1' (Scratch), 'p1' / 'pd' (problèmes) */
+  const exNum = (c, raw) => { const P = pagesOf(c); for (const p in P) for (const it of P[p]) if (it[0] === 'x' && it[1] === c.id + '-' + raw) return it[2]; return ''; };
+  /* « pages 114 à 116 » : étendue d’une partie du manuel (devoirs bilan, glossaire…) */
+  const rngTxt = (a, b) => a ? (b && b > a ? `pages ${a} à ${b}` : `page ${a}`) : '';
   const CH = DATA.chapitres, byId = Object.fromEntries(CH.map(c => [c.id, c]));
   const rnd9 = () => Math.floor(Math.random() * 1e9);
+  /* nombres du manuel (même graine que la fabrication du PDF) ou nombres aléatoires (mode projection / différenciation) */
+  const alea = () => !!store.get('modeAlea', false);
+  const seedFor = key => alea() ? rnd9() : fnv(key);
   /* ---------- mêmes exercices que le manuel : tirage « du manuel » par défaut, autre tirage sur demande ---------- */
   const REFD = DATA.ref || { pages: {}, annexe: {}, num: {}, flash: {} };
   const PROFON = () => !!store.get('preferences', { texte: 1 }).prof;
@@ -52,49 +64,144 @@
   /* ---------- accueil ---------- */
   function home() {
     return `<section class="hero">${DATA.deco ? `<div class="hero-deco" aria-hidden="true">${DATA.deco}</div>` : ''}<div class="hero-l"><span class="sigma">Σ</span></div><div><p class="kick">Mathématiques · Seconde professionnelle · Métiers de la relation client</p><h1>Maths et MCV 2de</h1><p class="sub">Commerce, vente, accueil · prix, statistiques, fonctions, probabilités</p></div></section>
-    <p class="lead">Choisis un chapitre. Chacun part d’une situation de commerce, de vente ou d’accueil (les enseignes sont inventées ; les règles et les données réelles sont sourcées) : des automatismes, une leçon où chaque notion se découvre pas à pas, des méthodes, de l’entraînement corrigé tout de suite, puis des problèmes. Trois devoirs bilan sur 20 complètent l’ensemble.</p>
+    <p class="lead">Choisis un chapitre. Chacun part d’une situation de commerce, de vente ou d’accueil (les enseignes sont inventées ; les règles et les données réelles sont sourcées) : des automatismes, une leçon où chaque notion se découvre pas à pas, de l’entraînement corrigé tout de suite, puis des problèmes. L’appli suit le manuel imprimé page par page : le numéro de la page est toujours affiché. Trois devoirs bilan sur 20 complètent l’ensemble.</p>
     <div class="grid">${CH.map(c => { const p = progressOf(c); return `<a class="card c-${c.col}" href="#/${c.id}"><span class="card-n">${c.n}</span><span class="card-i">${c.icone}</span><span class="card-t">${esc(c.titre)}</span><span class="card-d">${esc(c.dom)}</span><span class="bar"><i style="width:${p.pct}%"></i></span><span class="card-p">${p.done} / ${p.total} exercices réussis</span></a>`; }).join('')}</div>
     <div class="tiles"><a class="tile" href="#/college">🔗 <b>Ce que tu sais déjà</b><span>Ce que chaque chapitre reprend du collège</span></a><a class="tile" href="#/devoirs">🎓 <b>Trois devoirs bilan</b><span>1 heure, sur 20 points</span></a><a class="tile" href="#/glossaire">🔤 <b>Glossaire visuel</b><span>Tous les mots, avec un schéma</span></a>${DATA.pdf ? `<a class="tile" href="${DATA.pdf}" download>📘 <b>Le manuel PDF</b><span>Tout le manuel, à imprimer ou à lire hors ligne</span></a>` : `<span class="tile" aria-disabled="true">📘 <b>Le manuel PDF</b><span>Bientôt disponible</span></span>`}<a class="tile" href="#/donnees">💾 <b>Mes données</b><span>Exporter, importer, effacer, taille du texte</span></a></div>
-    ${DATA.pdfch ? `<details class="dl3"><summary>📥 Télécharger le manuel chapitre par chapitre (PDF)</summary><ul>${CH.map(c => `<li><a href="${pdfOf(c)}" download>${c.icone} <b>Chapitre ${c.n}</b> · ${esc(c.titre)}</a></li>`).join('')}${DATA.pdfbilan ? `<li><a href="${DATA.pdfbilan}" download>🎓 <b>Les trois devoirs bilan</b></a></li>` : ''}</ul><p class="small">Chaque PDF reprend les pages du manuel imprimé pour ce chapitre : automatismes, leçons, calculs, exercices et problèmes.</p></details>` : ''}`;
+    ${DATA.pdfch ? `<details class="dl3"><summary>📥 Télécharger le manuel chapitre par chapitre (PDF)</summary><ul>${CH.map(c => `<li><a href="${pdfOf(c)}" download>${c.icone} <b>Chapitre ${c.n}</b> · ${esc(c.titre)}</a></li>`).join('')}${DATA.pdfbilan ? `<li><a href="${DATA.pdfbilan}" download>🎓 <b>Les trois devoirs bilan</b></a></li>` : ''}</ul><p class="small">Chaque PDF reprend les pages du manuel imprimé pour ce chapitre, dans le même ordre que l’appli : automatismes, leçons, calculs, exercices et problèmes.</p></details>` : ''}`;
   }
 
-  /* ---------- chapitre ---------- */
-  const TABS = [['depart', '🚀 Départ'], ['notions', '📘 Notions'], ['methodes', '🧭 Méthodes'], ['problemes', '🧩 Problèmes']];
-  const ALIAS = { lecon: 'notions', entrainement: 'notions' };
+  /* ---------- le chapitre, dans l’ordre exact du manuel imprimé ----------
+     Une « page » de l’appli = une page du manuel (mêmes exercices, mêmes numéros, même ordre).
+     Ce qui n’est pas dans le manuel (exercice résolu à compléter, simulateur, mots à connaître, rappels du collège)
+     est rangé à part, dans l’écran « hors manuel » du chapitre. */
   const pdfOf = c => DATA.pdfch ? DATA.pdfch.replace('{n}', c.n) : '';
-  function chapter(c, tab) {
-    tab = ALIAS[tab] || tab; tab = TABS.some(t => t[0] === tab) ? tab : 'depart';
-    const head = `<section class="chead2 c-${c.col}"><a class="back" href="#/">← Chapitres</a><p class="ck">Chapitre ${c.n} · ${esc(c.dom)}</p><h1>${c.icone} ${esc(c.titre)}</h1><p class="sous">${esc(c.sous || '')}</p>
-      <p class="hbtns">${pdfOf(c) ? `<a class="btn ghost" href="${pdfOf(c)}" download>📄 PDF du chapitre</a>` : ''}<button class="btn ghost" data-sais>✅ Je sais faire</button></p><div class="saisbox" hidden>${saisList(c)}</div></section>
-      <nav class="tabs c-${c.col}" role="tablist">${TABS.map(([k, l]) => `<a role="tab" href="#/${c.id}/${k}" class="${k === tab ? 'on' : ''}" aria-selected="${k === tab}">${l}</a>`).join('')}</nav>`;
-    let body = '';
-    if (tab === 'depart') body = departView(c);
-    if (tab === 'notions') body = notionsView(c);
-    if (tab === 'methodes') body = methodesView(c);
-    if (tab === 'problemes') body = `<p class="hint">Je lis tout l’énoncé, je surligne les données, je dis avec mes mots ce que je cherche. Puis je réponds question par question.</p>` + c.probs.map((p, i) => probCard(c, p, i + 1)).join('') + metierCard(c);
-    return head + `<div class="tabbody">${body}</div>` + nextStep(c, tab);
+  const rawOf = (c, eid) => eid.slice(c.id.length + 1);                      // 'c1-m2' → 'm2'
+  function steps(c) {
+    const P = pagesOf(c), out = [];
+    Object.keys(P).map(Number).sort((a, b) => a - b).forEach(p => out.push({ p, to: p, items: P[p] }));
+    return out;
+  }
+  const pgTxt = st => st.to > st.p ? `${st.p}–${st.to}` : `${st.p}`;
+  /* encart « type de contenu » : une bande colorée qui dit à l’élève s’il est dans la leçon, un exercice, un problème… */
+  const kt = (cls, ic, txt, num) => `<p class="kindtag ${cls}"><span aria-hidden="true">${ic}</span> ${txt}${num ? ` · n° ${num}` : ''}</p>`;
+  const pgLine = t => t ? `<p class="pgline">📖 ${t[0].toUpperCase() + t.slice(1)} du manuel imprimé</p>` : '';
+  /* icône et intitulé d’un élément d’une page du manuel */
+  function itemInfo(c, it) {
+    const [k, id, num] = it;
+    if (k === 'op') return ['🎬', 'Ouverture du chapitre'];
+    if (k === 'auto') return ['⚡', 'Automatismes pour démarrer'];
+    if (k === 'n') return ['📘', `Notion ${id} · ${c.notions[+id - 1].titre}`];
+    if (k === 'x') { const raw = rawOf(c, id), t = raw[0];
+      if (t === 'm') { const m = mechSet(c, +raw.slice(1)); return ['🔧', `Exercice ${num} · Mécanique${m ? ' · ' + m.titre : ''}`]; }
+      if (t === 's') { const sx = (c.scratch || [])[+raw.slice(1) - 1]; return ['🐱', `Exercice ${num} · Je programme${sx ? ' · ' + sx.titre : ''}`]; }
+      if (t === 'p') { const p = findP(c, raw); return ['🧩', `Exercice ${num} · ${p ? p.titre : ''}`]; }
+      const e = c.entraine.find(x => x.id === raw); return ['✏️', `Exercice ${num} · ${e ? genOf(c, e).titre : ''}`]; }
+    if (k === 'rs') return ['🧭', `Exercice résolu${c.resolus && c.resolus[0] ? ' · ' + c.resolus[0].titre : ''}`];
+    if (k === 'job') return ['🧑‍🔧', 'Les maths dans un métier'];
+    return ['✅', 'Je fais le point'];
+  }
+  /* éléments d’une page qui méritent une ligne dans le sommaire (le bloc « métier » n’est cité que s’il est seul) */
+  const listed = (c, st) => st.items.filter(it => it[0] !== 'job' || st.items.length === 1);
+  /* une page est « faite » quand tout ce qui s’y suit (notion vue, exercice ou problème réussi) est fait */
+  function itemDone(c, it) {
+    const [k, id] = it, p = prog()[c.id] || {};
+    if (k === 'n') return !!(p['lc' + id] || {}).ok;
+    if (k === 'x') { const raw = rawOf(c, id); if (/^[ep]/.test(raw)) return doneOf(c, raw); }
+    return null;                                                             // non suivi (mécanique, Scratch, intertitres)
+  }
+  function stepDone(c, st) { const r = st.items.map(it => itemDone(c, it)).filter(v => v != null); return r.length ? r.every(Boolean) : null; }
+  const lastPg = c => (store.get('dernierePage', {}) || {})[c.id];
+
+  /* en-tête du chapitre (sans onglets : le déroulé est celui du manuel) */
+  const chHead = c => `<section class="chead2 c-${c.col}"><a class="back" href="#/">← Chapitres</a><p class="ck">Chapitre ${c.n} · ${esc(c.dom)}</p><h1>${c.icone} ${esc(c.titre)}</h1><p class="sous">${esc(c.sous || '')}</p>
+      <p class="hbtns">${pdfOf(c) ? `<a class="btn ghost" href="${pdfOf(c)}" download>📄 PDF du chapitre</a>` : ''}<button class="btn ghost" data-sais>✅ Je sais faire</button></p><div class="saisbox" hidden>${saisList(c)}</div></section>`;
+
+  /* sommaire du chapitre : la liste des pages du manuel, dans l’ordre */
+  function overview(c) {
+    const S = steps(c); if (!S.length) return `<p class="panel">Le déroulé de ce chapitre n’est pas disponible.</p>`;
+    const lp = lastPg(c), go = lp && S.some(s => s.p === lp) ? lp : S[0].p, first = go === S[0].p;
+    const rows = S.map(st => { const d = stepDone(c, st);
+      return `<a class="pgrow c-${c.col}${d ? ' done' : ''}" href="#/${c.id}/p${st.p}"><span class="pgn"><small>page</small>${pgTxt(st)}</span><span class="pgl">${listed(c, st).map(it => { const [ic, t] = itemInfo(c, it); return `<span class="pgl1"><i>${ic}</i>${esc(t)}</span>`; }).join('')}</span><span class="pgd" aria-label="${d ? 'fait' : ''}">${d ? '✓' : '›'}</span></a>`; }).join('');
+    return `<div class="panel pgintro"><p><b>📖 L’appli suit le manuel imprimé, page par page.</b> Chaque écran porte le numéro de la page du manuel : <b>pages ${S[0].p} à ${S[S.length - 1].to}</b> pour ce chapitre. Même ordre, mêmes numéros d’exercices que sur le papier.</p><p><a class="btn big" href="#/${c.id}/p${go}">${first ? `▶ Commencer à la page ${S[0].p}` : `↩ Reprendre à la page ${go}`}</a></p></div>
+      <h2 class="etape">Les pages du chapitre ${c.n}</h2><nav class="pgl-list" aria-label="Pages du chapitre">${rows}</nav>
+      <h2 class="etape">Dans l’appli, en plus du manuel</h2><p class="small">Ces écrans n’existent pas dans le manuel imprimé : ils sont là pour aller plus loin.</p><p><a class="btn ghost" href="#/${c.id}/bonus">🧭 Exercice résolu à compléter, simulateur et mots à connaître</a> <a class="btn ghost" href="#/college">🔗 Ce que tu sais déjà</a></p>`;
+  }
+
+  const KINDS = { op: ['k-ouv', '🎬', 'Ouverture du chapitre'], auto: ['k-aut', '⚡', 'Automatismes · pour démarrer'], flash: ['k-aut', '⚡', 'Pour garder la forme · automatismes'], n: ['k-lec', '📘', 'Leçon · découvrir, méthode pas à pas, retenir'], m: ['k-mec', '🔧', 'Entraînement · calculs'], e: ['k-exo', '✏️', 'Exercice'], s: ['k-pro', '🐱', 'Programmation'], p: ['k-pbm', '🧩', 'Problème'], rs: ['k-rsv', '🧭', 'Méthode · exercice résolu'], job: ['k-job', '🧑‍🔧', 'Métier'], point: ['k-bil', '✅', 'Bilan · je fais le point'] };
+  const kindOf = (c, it) => { const [k, id] = it; return k === 'x' ? KINDS[rawOf(c, id)[0]] : KINDS[k]; };
+  const kindTag = (c, it, num) => { const t = kindOf(c, it); return t ? kt(t[0], t[1], t[2], num) : ''; };
+  /* un élément de page + le bloc « Pour garder la forme » qui le suit dans le manuel, s’il y en a un */
+  function renderItem(c, it) {
+    const h = renderItem0(c, it); if (!h) return h;
+    const fk = it[0] === 'n' ? `n|${c.id}|${it[1]}` : it[0] === 'x' ? `x|${it[1]}` : '', fl = fk ? flashApp(c, fk) : '';
+    return kindTag(c, it, it[0] === 'x' ? it[2] : '') + h + (fl ? kt(KINDS.flash[0], KINDS.flash[1], KINDS.flash[2]) + fl : '');
+  }
+  function renderItem0(c, it) {
+    const [k, id] = it;
+    if (k === 'op') return openingApp(c);
+    if (k === 'auto') return autoApp(c);
+    if (k === 'n') return leconArt(c, c.notions[+id - 1], +id - 1);
+    if (k === 'x') { const raw = rawOf(c, id), t = raw[0], n = +raw.slice(1);
+      if (t === 'm') return mechApp(c, n);
+      if (t === 's') return scratchCard(c, c.scratch[n - 1], c.entraine.length + n - 1);
+      if (t === 'p') return probCard(c, findP(c, raw));
+      const e = c.entraine.find(x => x.id === raw); return trCard(c, e, c.entraine.indexOf(e)); }
+    if (k === 'rs') return methodesView(c, 'rs');
+    if (k === 'job') return metierCard(c);
+    if (k === 'point') return `<article class="pt c-${c.col}"><div class="ex-h"><span class="num2">✅</span><span class="ex-t">Je fais le point</span></div><p class="cons">Je coche quand je sais faire seul(e). L’appli coche aussi cette liste au fil des réussites.</p>${saisList(c)}</article>`;
+    return '';
+  }
+  /* une page du manuel : bandeau fixe « Page X », puis ses éléments dans l’ordre */
+  function pageView(c, p) {
+    const S = steps(c), i = S.findIndex(s => p >= s.p && p <= s.to); if (i < 0) return overview(c);
+    const st = S[i], prev = S[i - 1], next = S[i + 1], mem = store.get('dernierePage', {}) || {}; mem[c.id] = st.p; store.set('dernierePage', mem);
+    const last = S[S.length - 1].to, first = S[0].p;
+    const bar = `<div class="pgbar c-${c.col}" role="navigation" aria-label="Page du manuel"><a class="pgb-s" href="${prev ? `#/${c.id}/p${prev.p}` : `#/${c.id}`}" aria-label="${prev ? 'Page précédente, page ' + prev.p : 'Sommaire du chapitre'}"><span aria-hidden="true">‹</span> ${prev ? 'p. ' + prev.p : 'Sommaire'}</a>
+      <a class="pgb-m" href="#/${c.id}" aria-label="Sommaire du chapitre"><b>📖 ${st.to > st.p ? 'Pages ' : 'Page '}${pgTxt(st)}</b><small>du manuel · chap. ${c.n} (p. ${first}–${last}) · ☰ sommaire</small></a>
+      <a class="pgb-s" href="${next ? `#/${c.id}/p${next.p}` : `#/${c.id}`}" aria-label="${next ? 'Page suivante, page ' + next.p : 'Fin du chapitre'}">${next ? 'p. ' + next.p : 'Fin'} <span aria-hidden="true">›</span></a></div>`;
+    const body = st.items.map(it => renderItem(c, it)).join('');
+    const nav = `<nav class="nextstep c-${c.col}">${next ? `<p>Page suivante du manuel</p><a class="btn big" href="#/${c.id}/p${next.p}">Page ${next.p} · ${esc(itemInfo(c, listed(c, next)[0] || next.items[0])[1])} →</a>`
+      : `<p>Chapitre ${c.n} terminé ? Bravo !</p><a class="btn big" href="#/${c.id}">↺ Sommaire du chapitre</a>`}${prev ? `<p class="pgback"><a href="#/${c.id}/p${prev.p}">← Page ${prev.p}</a></p>` : ''}</nav>`
+      + (next ? '' : `<p class="chnav2">${c.n > 1 ? `<a href="#/${CH[c.n - 2].id}">← Chapitre ${c.n - 1}</a>` : '<span></span>'}${c.n < CH.length ? `<a href="#/${CH[c.n].id}">Chapitre ${c.n + 1} →</a>` : ''}</p>`);
+    const hasNb = st.items.some(it => it[0] === 'auto' || (it[0] === 'x' && /^[me]/.test(rawOf(c, it[1]))) || (it[0] === 'n' && REFD.flash[`n|${c.id}|${it[1]}`]));
+    const mode = hasNb ? `<p class="modebar" role="group" aria-label="Nombres des exercices"><span>Nombres :</span><button class="btn sm ${alea() ? 'ghost' : ''}" data-nombres="manuel" aria-pressed="${!alea()}">📖 Ceux du manuel</button><button class="btn sm ${alea() ? '' : 'ghost'}" data-nombres="alea" aria-pressed="${alea()}">🎲 Aléatoires</button></p>` : '';
+    return bar + mode + `<div class="tabbody pgbody">${body}</div>` + nav;
+  }
+  /* « hors manuel » : exercice résolu à compléter, simulateur, mots à connaître, ce que tu sais déjà */
+  const bonusView = c => `<p class="hint">📎 <b>Hors manuel.</b> Ces écrans n’existent pas dans le manuel imprimé. Le déroulé du manuel, page par page, est dans <a href="#/${c.id}">le sommaire du chapitre</a>.</p>` + methodesView(c) + motsApp(c) + pontApp(c);
+  /* anciens liens (onglets) : ils mènent à la page du manuel qui convient */
+  function chapter(c, sub) {
+    const S = steps(c); let p = 0;
+    if (/^p\d+$/.test(sub || '')) p = +sub.slice(1);
+    else if (sub === 'bonus' || sub === 'methodes') return chHead(c) + bonusView(c);
+    else if (sub === 'depart') p = (S[0] || {}).p;
+    else if (sub === 'notions' || sub === 'lecon' || sub === 'entrainement') p = findPg(c, 'n', 1);
+    else if (sub === 'problemes') p = findPg(c, 'x', c.id + '-p1');
+    return chHead(c) + (p ? pageView(c, p) : overview(c));
   }
 
   /* ---------- « Ce que tu sais déjà » ---------- */
   const pontApp = c => `<article class="pont c-${c.col}"><h3>🔗 Ce que tu sais déjà : ce qui reste, ce qui change en seconde</h3><div class="pont-g"><div class="pont-a"><p class="pont-k">Avant la seconde professionnelle, tu as appris</p><ul>${c.pont.de.map(x => `<li><b class="pont-n">${x.niv}</b> <i>${esc(x.titre)}</i> : ${x.sais}</li>`).join('')}</ul><p class="pont-ex"><b>Exemple du collège</b> · ${c.pont.ex2}</p></div><div class="pont-b"><p class="pont-k">En seconde professionnelle, la même situation va plus loin</p><p class="pont-ex">${c.pont.ex1}</p></div></div><div class="pont-g3"><div><p class="pont-k">✅ Ce qui reste</p><ul>${c.pont.reste.map(x => `<li>${x}</li>`).join('')}</ul></div><div><p class="pont-k">➕ Ce qui change</p><ul>${c.pont.change.map(x => `<li>${x}</li>`).join('')}</ul></div><div><p class="pont-k">🎯 À quoi ça sert</p><p>${c.pont.pourquoi}</p></div></div></article>`;
-  const pontPage = () => `<section class="chead2 c-brand"><a class="back" href="#/">← Accueil</a><h1>🔗 Ce que tu sais déjà</h1><p>Chaque chapitre de seconde part de ce que tu as appris au collège, puis va plus loin. Tu n’as pas tout retenu ? C’est normal : chaque chapitre commence par le rappeler.</p></section>`
+  const pontPage = () => `<section class="chead2 c-brand"><a class="back" href="#/">← Accueil</a><h1>🔗 Ce que tu sais déjà</h1>${pgLine(rngTxt(SEC.pont, (PCH.c1 || {}).debut - 1))}${kt('k-ouv', '🔗', 'Rappels du collège')}<p>Chaque chapitre de seconde part de ce que tu as appris au collège, puis va plus loin. Tu n’as pas tout retenu ? C’est normal : chaque chapitre commence par le rappeler.</p></section>`
     + CH.map(c => `<article class="pontl c-${c.col}"><span class="card-n">${c.n}</span><div><h3><a href="#/${c.id}">${c.icone} ${esc(c.titre)}</a></h3><p class="small">S’appuie sur : ${c.pont.de.map(x => `${x.niv} · ${esc(x.titre)}`).join(' · ')}</p><p>➜ ${c.pont.fil}</p></div></article>`).join('');
 
   /* ---------- zone « Automatismes » : 5 questions flash, nouvelles à chaque tirage ---------- */
-  const AUTOS = {}, autoSeed = c => (AUTOS[c.id] != null ? AUTOS[c.id] : fnv(c.id + '-auto'));
+  const AUTOS = {}, autoSeed = c => (AUTOS[c.id] != null ? AUTOS[c.id] : (AUTOS[c.id] = seedFor(c.id + '-auto')));
   const FSEED = {}, FPOOL = {};
   const flashPool = c => { if (FPOOL[c.id]) return FPOOL[c.id]; const g = window.MCVA.genPrev, gf = window.MCVA.genF, au = g(c.id, fnv(c.id + '-auto'), 10); return (FPOOL[c.id] = [1, 2, 3, 4, 5, 6, 7, 8].flatMap(k => gf(c.id, fnv(c.id + '-flash' + k), 40)).filter((q, i, a) => !au.some(z => z.t === q.t) && a.findIndex(z => z.t === q.t) === i).slice(0, 130)); };
-  const flashQs = (c, key) => { const R = REFD.flash[key]; if (!R) return []; if (FSEED[key] == null) { const pl = flashPool(c); return R.idx.map(i => pl[i]).filter(Boolean); } return window.MCVA.genF(c.id, FSEED[key], 40).filter((q, i, a) => a.findIndex(z => z.t === q.t) === i).slice(0, R.idx.length); };
+  /* FSEED[key] : -1 = questions du manuel ; nombre = tirage aléatoire ; absent = selon le mode choisi en haut de page */
+  const flManual = key => FSEED[key] === -1 || (FSEED[key] == null && !alea());
+  const flashQs = (c, key) => { const R = REFD.flash[key]; if (!R) return []; if (flManual(key)) { const pl = flashPool(c); return R.idx.map(i => pl[i]).filter(Boolean); } if (FSEED[key] == null || FSEED[key] === -1) FSEED[key] = rnd9(); return window.MCVA.genF(c.id, FSEED[key], 40).filter((q, i, a) => a.findIndex(z => z.t === q.t) === i).slice(0, R.idx.length); };
   const quizQs = card => card.dataset.fk ? flashQs(byId[card.dataset.c], card.dataset.fk) : window.MCVA.genPrev(card.dataset.c, autoSeed(byId[card.dataset.c]), 10);
   const quizCard = (c, qs, o) => `<article class="auto${o.fk ? ' flashc' : ''} c-${c.col}" data-c="${c.id}"${o.fk ? ` data-fk="${o.fk}"` : ''}><div class="ex-h"><span class="num2">⚡</span><span class="ex-t">${o.titre}</span>${pgK(o.pk)}<span class="manbar">${o.btn}</span></div><p class="cons">${o.cons}</p><ol class="auto-q">${qs.map((q, j) => `<li class="aq" data-j="${j}"><p>${q.t}</p>${q.choices ? `<span class="chs">${q.choices.map((ch, k) => `<button class="ch" data-ak="${k}">${ch}</button>`).join('')}</span>` : `<input class="inp" inputmode="decimal" autocomplete="off" aria-label="Réponse ${j + 1}">`}<span class="afb" aria-live="polite"></span></li>`).join('')}</ol><div class="ex-act"><button class="btn" data-auto-check>Vérifier</button><span class="score"></span></div>${PROFON() ? profBox(`<ol class="pbl">${qs.map(q => `<li>${q.x || q.a}</li>`).join('')}</ol>`) : ''}</article>`;
-  const autoApp = c => { if (!window.MCVA) return ''; return quizCard(c, window.MCVA.genPrev(c.id, autoSeed(c), 10), { pk: 'auto|' + c.id, titre: 'Automatismes · pour démarrer', cons: 'Dix questions sur ce que tu sais déjà, comme la partie 1 d’un devoir bilan : réponds de tête, sans calculatrice, puis vérifie.', btn: manBtn(AUTOS[c.id] == null, ['data-auto-new', 'data-auto-man'], 'Autres questions') }); };
-  const flashApp = (c, key) => { if (!window.MCVA || !REFD.flash[key] || REFD.flash[key].chap !== c.id) return ''; return quizCard(c, flashQs(c, key), { fk: key, pk: key, titre: 'Pour garder la forme · automatismes', cons: 'Quelques questions de tête, sans calculatrice, pour garder les automatismes en forme.', btn: manBtn(FSEED[key] == null, ['data-fl-new', 'data-fl-man'], 'Autres questions') }); };
+  const autoApp = c => { if (!window.MCVA) return ''; return quizCard(c, window.MCVA.genPrev(c.id, autoSeed(c), 10), { pk: 'auto|' + c.id, titre: 'Automatismes · pour démarrer', cons: 'Dix questions sur ce que tu sais déjà, comme la partie 1 d’un devoir bilan : réponds de tête, sans calculatrice, puis vérifie.', btn: manBtn(AUTOS[c.id] === fnv(c.id + '-auto'), ['data-auto-new', 'data-auto-man'], 'Autres questions') }); };
+  const flashApp = (c, key) => { if (!window.MCVA || !REFD.flash[key] || REFD.flash[key].chap !== c.id) return ''; return quizCard(c, flashQs(c, key), { fk: key, pk: key, titre: 'Pour garder la forme · automatismes', cons: 'Quelques questions de tête, sans calculatrice, pour garder les automatismes en forme.', btn: manBtn(flManual(key), ['data-fl-new', 'data-fl-man'], 'Autres questions') }); };
   /* ---------- « Mécanique » : quatre petits calculs sans contexte pour chaque notion ---------- */
   const fnv = t => { let h = 2166136261; for (const ch of t) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
   const MSEED = {};
-  const mechSet = (c, n) => { const k = c.id + '.' + n; if (!(window.MCVT && window.MCVT.MECH && window.MCVT.MECH[k])) return null; return window.MCVT.mech(c.id, n, MSEED[k] != null ? MSEED[k] : fnv(`${c.id}-m${n}`)); };
+  const mechSet = (c, n) => { const k = c.id + '.' + n; if (!(window.MCVT && window.MCVT.MECH && window.MCVT.MECH[k])) return null; return window.MCVT.mech(c.id, n, MSEED[k] != null ? MSEED[k] : (MSEED[k] = seedFor(`${c.id}-m${n}`))); };
   const mechApp = (c, n) => { const m = mechSet(c, n); if (!m) return '';
-    return `<article class="mech3 c-${c.col}" data-c="${c.id}" data-n="${n}"><div class="ex-h"><span class="num2">${numOf(c.id + '-m' + n, '')}</span><span class="mech-b">🔧 Mécanique</span><span class="ex-t">${m.titre}</span><span class="lcref">notion ${n}</span>${pgK('x|' + c.id + '-m' + n)}<span class="manbar">${manBtn(MSEED[c.id + '.' + n] == null, ['data-mech-new', 'data-mech-man'], 'Autres calculs')}</span></div><p class="cons">${m.consigne}</p><ol class="mech-l">${m.items.map((it, j) => `<li class="mq3" data-j="${j}"><span class="mq"><b>${it.k}.</b> ${it.t}</span><input class="inp" autocomplete="off" aria-label="Réponse ${it.k}" placeholder="ma réponse"><span class="mfb" aria-live="polite"></span></li>`).join('')}</ol><div class="ex-act"><button class="btn" data-mech-check>✔️ Je vérifie</button><span class="score"></span></div>${PROFON() ? profBox(`<ul class="pbl pk">${m.items.map(it => `<li><b>${it.k}.</b> ${it.x || it.a}</li>`).join('')}</ul>`) : ''}</article>`; };
+    return `<article class="mech3 c-${c.col}" data-c="${c.id}" data-n="${n}"><div class="ex-h"><span class="num2">${numOf(c.id + '-m' + n, '')}</span><span class="mech-b">🔧 Mécanique</span><span class="ex-t">${m.titre}</span><span class="lcref">notion ${n}</span>${pgK('x|' + c.id + '-m' + n)}<span class="manbar">${manBtn(MSEED[c.id + '.' + n] === fnv(`${c.id}-m${n}`), ['data-mech-new', 'data-mech-man'], 'Autres calculs')}</span></div><p class="cons">${m.consigne}</p><ol class="mech-l">${m.items.map((it, j) => `<li class="mq3" data-j="${j}"><span class="mq"><b>${it.k}.</b> ${it.t}</span><input class="inp" autocomplete="off" aria-label="Réponse ${it.k}" placeholder="ma réponse"><span class="mfb" aria-live="polite"></span></li>`).join('')}</ol><div class="ex-act"><button class="btn" data-mech-check>✔️ Je vérifie</button><span class="score"></span></div>${PROFON() ? profBox(`<ul class="pbl pk">${m.items.map(it => `<li><b>${it.k}.</b> ${it.x || it.a}</li>`).join('')}</ul>`) : ''}</article>`; };
   const mnorm = x => String(x).toLowerCase().replace(/<[^>]*>/g, '').replace(/[−–]/g, '-').replace(/[x*·]/g, '×').replace(/\^(-?\d+)/g, (m, e) => e.replace(/-/, '⁻').replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d])).replace(/[\s  .;,:]/g, '');
   const mnums = x => (String(x).replace(/[−–]/g, '-').replace(/(\d)[\s  ](?=\d{3}\b)/g, '$1').replace(/,/g, '.').match(/-?\d+(?:\.\d+)?(?:\/\d+)?/g) || []).map(t => t.includes('/') ? +t.split('/')[0] / +t.split('/')[1] : +t);
   const notIrr = (it, s) => { const f = /(\d+)\s*\/\s*(\d+)/.exec(String(s).replace(/\s/g, '')); if (!f || !+f[2]) return false; const gd = (a, b) => b ? gd(b, a % b) : a; return gd(+f[1], +f[2]) !== 1 && Math.abs(+f[1] / +f[2] - it.v) < 1e-9; };
@@ -105,7 +212,7 @@
     if (it.v != null) return window.MCVR.judgeNum({ v: it.v, tol: it.tol, u: window.MCVR.unitFromText(it.a) }, s).ok && M.formOK(it, s) ? 'ok' : 'ko';
     return window.MCVR.judgeText(it.a, s, { text: it.t }); };
   document.addEventListener('click', e => { const t = e.target.closest('[data-mech-check],[data-mech-new],[data-mech-man]'); if (!t) return; const card = t.closest('.mech3'), c = byId[card.dataset.c], n = +card.dataset.n;
-    if (t.hasAttribute('data-mech-man')) { delete MSEED[c.id + '.' + n]; const tmp = document.createElement('div'); tmp.innerHTML = mechApp(c, n); const nc = tmp.firstElementChild; card.replaceWith(nc); if (window.MCmathrun) window.MCmathrun.run(nc); return; }
+    if (t.hasAttribute('data-mech-man')) { MSEED[c.id + '.' + n] = fnv(`${c.id}-m${n}`); const tmp = document.createElement('div'); tmp.innerHTML = mechApp(c, n); const nc = tmp.firstElementChild; card.replaceWith(nc); if (window.MCmathrun) window.MCmathrun.run(nc); return; }
     if (t.hasAttribute('data-mech-new')) { MSEED[c.id + '.' + n] = rnd9(); const tmp = document.createElement('div'); tmp.innerHTML = mechApp(c, n); const nc = tmp.firstElementChild; card.replaceWith(nc); if (window.MCmathrun) window.MCmathrun.run(nc); return; }
     const m = mechSet(c, n); let ok = 0;
     $$('.mq3', card).forEach((li, j) => { const it = m.items[j], r = mechJudge(it, $('.inp', li).value); li.classList.remove('ok', 'ko', 'cmp'); li.classList.add(r); if (r === 'ok') ok++;
@@ -113,9 +220,9 @@
     $('.score', card).textContent = `${ok} bonne${ok > 1 ? 's' : ''} réponse${ok > 1 ? 's' : ''} sur 4`; if (window.MCmathrun) window.MCmathrun.run(card); });
   document.addEventListener('input', e => { if (e.target.id === 'glo-q') { GLO.q = e.target.value; $('#glo-list').innerHTML = gloList(); } });
   document.addEventListener('click', e => { const ak = e.target.closest('.aq [data-ak]'); if (ak) { $$('.ch', ak.parentNode).forEach(b => b.classList.toggle('sel', b === ak)); return; } const t = e.target.closest('[data-auto-check],[data-auto-new],[data-auto-man],[data-fl-new],[data-fl-man]'); if (!t) return; const card = t.closest('.auto'), cid = card.dataset.c, fk = card.dataset.fk, swap = html => { const tmp = document.createElement('div'); tmp.innerHTML = html; const nc = tmp.firstElementChild; card.replaceWith(nc); if (window.MCmathrun) window.MCmathrun.run(nc); };
-    if (t.hasAttribute('data-fl-man')) { delete FSEED[fk]; swap(flashApp(byId[cid], fk)); return; }
+    if (t.hasAttribute('data-fl-man')) { FSEED[fk] = -1; swap(flashApp(byId[cid], fk)); return; }
     if (t.hasAttribute('data-fl-new')) { FSEED[fk] = rnd9(); swap(flashApp(byId[cid], fk)); return; }
-    if (t.hasAttribute('data-auto-man')) { delete AUTOS[cid]; const tmp = document.createElement('div'); tmp.innerHTML = autoApp(byId[cid]); card.replaceWith(tmp.firstElementChild); return; }
+    if (t.hasAttribute('data-auto-man')) { AUTOS[cid] = fnv(cid + '-auto'); const tmp = document.createElement('div'); tmp.innerHTML = autoApp(byId[cid]); card.replaceWith(tmp.firstElementChild); return; }
     if (t.hasAttribute('data-auto-new')) { AUTOS[cid] = rnd9(); const tmp = document.createElement('div'); tmp.innerHTML = autoApp(byId[cid]); card.replaceWith(tmp.firstElementChild); return; }
     const qs = quizQs(card); let ok = 0;
     $$('.aq', card).forEach((li, j) => { const q = qs[j]; let good; if (q.choices) { const sel = $('.ch.sel', li); good = !!sel && +sel.dataset.ak === q.ok; } else { good = M.check({ v: q.v, tol: q.tol, irr: /irréductible/i.test(q.t || '') }, $('.inp', li).value); }
@@ -124,12 +231,10 @@
   window.MCVAFL = (cid, key) => flashQs(byId[cid], key);
   window.MCVAUTO = cid => window.MCVA.genPrev(cid, autoSeed(byId[cid]), 10);
 
-  /* ---------- 1. départ : la référence, puis un document interactif ---------- */
-  let DEP = null; const DEPSEED = {};
-  function departView(c) {
-    DEP = null; /* plus de document interactif au départ : le manuel démarre par les automatismes */
-    return `<article class="au3 c-${c.col}"><div class="au3-sc">${c.scene}</div><div class="au3-t"><p class="au3-k">🎬 La référence <span class="mt-r">${c.metier.roles.map(r => `<span>${r}</span>`).join('')}</span></p><p>${c.travail.question}</p><p class="small">${c.metier.txt}</p><div class="plan">${c.parties.map((p, k) => `<p class="plan-p"><span class="plan-l">${'ABCDE'[k]}</span><span><b>${p.t}</b><br><small>${p.n.map(j => `${j}. ${c.notions[j - 1].titre}`).join(' · ')}</small></span></p>`).join('')}</div><ul class="objs">${c.objectifs.map(o => `<li>🎯 ${o}</li>`).join('')}</ul></div></article>${pontApp(c)}
-      ${autoApp(c)}`;
+  /* ---------- 1. ouverture du chapitre (première page du chapitre dans le manuel) ---------- */
+  let DEP = null;
+  function openingApp(c) {
+    return `<article class="au3 c-${c.col}"><div class="au3-sc">${c.scene}</div><div class="au3-t"><p class="au3-k">🎬 La référence <span class="mt-r">${c.metier.roles.map(r => `<span>${r}</span>`).join('')}</span></p><p>${c.travail.question}</p><p class="small">${c.metier.txt}</p><div class="plan">${c.parties.map((p, k) => `<p class="plan-p"><span class="plan-l">${'ABCDE'[k]}</span><span><b>${p.t}</b><br><small>${p.n.map(j => `${j}. ${c.notions[j - 1].titre}`).join(' · ')}</small></span></p>`).join('')}</div><ul class="objs">${c.objectifs.map(o => `<li>🎯 ${o}</li>`).join('')}</ul></div></article>`;
   }
   const hasCells = (d, q) => q.kind === 'qcm' && q.choices.every((_, k) => d.doc.includes(`data-cell="${k}"`));
   let depActive = 0;
@@ -151,26 +256,7 @@
       <div class="tp tp-retiens" hidden><div class="lc-r"><span class="lc-t">📌 Je retiens</span>${nt.retiens}</div><div class="att">⚠️ <b>Attention</b> · ${nt.attention}</div></div>
       <div class="tp tp-amoi" hidden><span class="t3">✏️ À moi</span><ol class="amoi">${nt.amoi.map(([q, a], k) => `<li><p>${q}</p><p class="qa-r"><input class="inp" autocomplete="off" aria-label="Ma réponse ${k + 1}" placeholder="ma réponse"><button class="btn sm ghost" data-amoi="${k}">Voir la réponse</button></p><p class="amoi-a" hidden>💬 ${a}</p></li>`).join('')}</ol></div>
       <div class="ex-act"><button class="btn" data-temps="${i + 1}">${TEMPS[1][1]} ▶</button><button class="btn ghost" data-tout="${i + 1}">Tout afficher</button><span class="tpc">1 / 5</span></div></article>`;
-  function notionsView(c) {
-    const N = c.notions.length, lcOf = lc => (lc >= 1 && lc <= N ? lc : N);
-    const ex = n => c.entraine.map((e, i) => [e, i]).filter(([e]) => lcOf(+e.lc) === n);
-    const sc = n => (c.scratch || []).map((sx, j) => [sx, j]).filter(([sx]) => lcOf(+sx.lc) === n);
-    const blocks = c.notions.map((nt, i) => {
-      const n = i + 1, es = ex(n), ss = sc(n);
-      const exh = es.length || ss.length ? `<div class="nx-h c-${c.col}"><span class="nx-t">✏️ Je m’entraîne · notion ${n}</span><span class="nx-s">${es.length + ss.length} exercice${es.length + ss.length > 1 ? 's' : ''}</span></div>` : '';
-      const nxt = n < N ? `<a class="btn ghost nx-next" href="#nt${n + 1}" data-goto="nt${n + 1}"><span>Notion ${n + 1} : ${c.notions[n].titre} ↓</span></a>` : '';
-      return leconArt(c, nt, i) + flashApp(c, 'n|' + c.id + '|' + n) + mechApp(c, n) + flashApp(c, 'x|' + c.id + '-m' + n) + exh + es.map(([e, k]) => trCard(c, e, k) + flashApp(c, 'x|' + c.id + '-' + e.id)).join('') + ss.map(([sx, j]) => scratchCard(c, sx, c.entraine.length + j)).join('') + (nxt ? `<p class="nx-nav">${nxt}</p>` : '');
-    }).join('');
-    const mots = `<article class="mk c-${c.col}"><div class="lc-h"><span class="lc-n">🔤</span>Les mots à connaître</div><table class="tbl mkt3"><tr><th>Le mot</th><th>Ce que ça veut dire</th><th>En exemple</th></tr>${c.mots.map(r => `<tr><td class="mk-w">${r[0]}</td><td>${r[1]}</td><td class="mk-x">« ${r[2]} »</td></tr>`).join('')}</table></article>`;
-    return `<p class="hint">On avance notion après notion : je lis la question, je découvre la méthode étape par étape, puis je m’entraîne tout de suite sur cette notion. Le numéro 📖 indique la page du manuel imprimé.</p>` + blocks + autoApp(c) + mots;
-  }
-  /* à la fin d’un onglet : on propose l’étape suivante du chapitre, pas le chapitre suivant */
-  function nextStep(c, tab) {
-    const k = TABS.findIndex(t => t[0] === tab), nx = TABS[k + 1];
-    const chap = `<p class="chnav2">${c.n > 1 ? `<a href="#/${CH[c.n - 2].id}">← Chapitre ${c.n - 1}</a>` : '<span></span>'}${c.n < CH.length ? `<a href="#/${CH[c.n].id}">Chapitre ${c.n + 1} →</a>` : ''}</p>`;
-    if (nx) return `<nav class="nextstep c-${c.col}"><p>Étape suivante du chapitre</p><a class="btn big" href="#/${c.id}/${nx[0]}">${nx[1]} →</a></nav>`;
-    return `<nav class="nextstep c-${c.col}"><p>Chapitre ${c.n} terminé ? Bravo !</p><a class="btn big" href="#/${c.id}/depart">↺ Revoir le chapitre</a></nav>${chap}`;
-  }
+  const motsApp = c => `<article class="mk c-${c.col}"><div class="lc-h"><span class="lc-n">🔤</span>Les mots à connaître</div><table class="tbl mkt3"><tr><th>Le mot</th><th>Ce que ça veut dire</th><th>En exemple</th></tr>${c.mots.map(r => `<tr><td class="mk-w">${r[0]}</td><td>${r[1]}</td><td class="mk-x">« ${r[2]} »</td></tr>`).join('')}</table></article>`;
   function showTemps(art, all) {
     const tps = $$('.tp', art), N = TEMPS.length, n = all ? N : Math.min(N, (+art.dataset.t || 1) + 1);
     tps.forEach((tp, k) => { if (k < n && tp.hidden) { tp.hidden = false; if (tp.classList.contains('tp-methode')) playVis(tp); } });
@@ -181,13 +267,14 @@
 
   /* ---------- 3. méthodes : résolu pas à pas, résolu à compléter, simulateur ---------- */
   const norm = s => String(s).toLowerCase().replace(/[\s’'.]/g, '').replace(/€|%|min|cm|m$/g, '').normalize('NFD').replace(/[̀-ͯ]/g, '');
-  function methodesView(c) {
+  function methodesView(c, only) {
     const [r1, r2] = c.resolus;
     let k = 0;
     const a1 = `<article class="rs c-${c.col}"><div class="rs-h"><span class="rs-k">Exercice résolu</span><span class="rs-t">${r1.titre}</span></div><div class="rs-en" id="rs0">${r1.enonce}${r1.doc ? `<div class="rs-doc">${r1.doc}</div>` : ''}${sayBtn('#rs0')}</div><table class="rs-t2"><tr><th>Ce que j’écris</th><th>Pourquoi je le fais</th></tr>${r1.rows.map((x, j) => `<tr class="step" ${j ? 'hidden' : ''}><td class="rs-w"><span class="rs-s">${j + 1}</span><span>${x[0]}</span></td><td class="rs-x">${x[1]}</td></tr>`).join('')}</table><div class="rs-act"><button class="btn" data-next>Étape suivante ▶</button><button class="btn ghost" data-all>Tout afficher</button></div><p class="rs-ver" hidden>🔁 <b>Je vérifie</b> · ${r1.verif}</p><p class="rs-rep" hidden>✅ ${r1.rep}</p></article>`;
     const fill = h => h.replace(/⟦([^⟧]+)⟧/g, (m, a) => `<input class="inp rsi" inputmode="${window.MCVR.needsText(a.replace(/<[^>]+>/g, '')) ? 'text' : 'decimal'}" data-k="${k++}" data-a="${esc(a.replace(/<[^>]+>/g, ''))}" aria-label="Case à compléter" size="${Math.max(4, Math.min(18, a.length + 1))}">`);
     const a2 = `<article class="rs rs2 c-${c.col}" id="rs2"><div class="rs-h"><span class="rs-k">✍️ À toi</span><span class="rs-t">${r2.titre}</span></div><div class="rs-en">${r2.enonce}${r2.doc ? `<div class="rs-doc">${r2.doc}</div>` : ''}</div><table class="rs-t2"><tr><th>Ce que j’écris</th><th>Pourquoi je le fais</th></tr>${r2.rows.map((x, j) => `<tr><td class="rs-w"><span class="rs-s">${j + 1}</span><span>${fill(x[0])}</span></td><td class="rs-x">${x[1]}</td></tr>`).join('')}</table><div class="rs-act"><button class="btn" data-rs2>Vérifier mes cases</button><span class="score"></span></div><p class="rs-ver">🔁 <b>Je vérifie</b> · ${r2.verif}</p><p class="rs-rep" hidden>✅ ${r2.rep}</p></article>`;
-    return `<h2 class="etape">Une méthode, deux temps : je regarde, puis je fais</h2>` + a1 + a2 + `<h2 class="etape">🎛️ Je manipule</h2><div id="wg" class="c-${c.col}"></div>`;
+    if (only === 'rs') return a1;
+    return `<h2 class="etape">✍️ L’exercice résolu, à compléter</h2>` + a2 + `<h2 class="etape">🎛️ Je manipule</h2><div id="wg" class="c-${c.col}"></div>`;
   }
   function checkRs2(art) {
     let ok = 0; const ins = $$('.rsi', art);
@@ -196,7 +283,7 @@
     ins.forEach(i => { const a = i.dataset.a.trim(), v = i.value.trim(), pure = R.needsText(a) ? null : R.readPure(a);
       const good = pure ? R.judgeNum({ v: pure.v, tol: .006, u: pure.unit }, v).ok : (R.judgeText(a, v, {}) === 'ok' || (norm(v).length > 3 && norm(a).includes(norm(v))));
       i.classList.toggle('good', good); i.classList.toggle('bad', !good); if (good) ok++; else i.title = 'Attendu : ' + a; });
-    $('.score', art).textContent = ok === ins.length ? `${ok} / ${ins.length} · ${bravo()}` : `${ok} / ${ins.length} · Relis l’exercice résolu juste au-dessus : la méthode est la même.`;
+    $('.score', art).textContent = ok === ins.length ? `${ok} / ${ins.length} · ${bravo()}` : `${ok} / ${ins.length} · Relis l’exercice résolu du chapitre : la méthode est la même.`;
     if (ok === ins.length) { $('.rs-rep', art).hidden = false; setProg(art.dataset.c || cur(), 'r2', { ok: true }); }
     else if ((+art.dataset.n || 0) >= 1) $$('.rsi.bad', art).forEach(i => { const s = document.createElement('span'); s.className = 'sol'; s.textContent = ' → ' + i.dataset.a; if (!i.nextElementSibling || !i.nextElementSibling.classList.contains('sol')) i.after(s); });
     art.dataset.n = (+art.dataset.n || 0) + 1;
@@ -205,7 +292,7 @@
 
   /* ---------- 4. s’entraîner : supports visuels générés ---------- */
   const SEEDS = {}, TRMAN = {};
-  const genOf = (c, e) => { const k = c.id + e.id; if (SEEDS[k] == null) { SEEDS[k] = fnv(c.id + '-' + e.id); TRMAN[k] = true; } return TR.tr(e.gen, SEEDS[k]); };
+  const genOf = (c, e) => { const k = c.id + e.id; if (SEEDS[k] == null) { SEEDS[k] = seedFor(c.id + '-' + e.id); TRMAN[k] = !alea(); } return TR.tr(e.gen, SEEDS[k]); };
   const nivB = e => e.niv ? `<span class="niv niv-${e.niv > 0 ? 'd' : 'a'}">${e.niv > 0 ? '🚀 Défi' : '🌱 Guidé'}</span>` : '';
   const nivNote = (e, n) => `<p class="niv-n">${e.niv > 0 ? `Tu as réussi l’exercice ${n} ? Voici le même thème, avec un défi en plus.` : `Si l’exercice ${n} te résiste, commence ici : même thème, nombres plus simples, début déjà fait.`}</p>`;
   function trCard(c, e, i) {
@@ -316,11 +403,12 @@
   /* les trois devoirs bilan */
   const CCF = DATA.bilan || [];
   const ccfP1 = CCF[0] ? CCF[0].auto.reduce((a, q) => a + q.pts, 0) : 6, ccfRed = CCF[0] ? CCF[0].redac : 2, ccfP2 = 20 - ccfP1 - ccfRed;
-  const ccfList = () => `<section class="chead2 c-brand"><a class="back" href="#/">← Accueil</a><h1>🎓 Trois devoirs bilan</h1><p>Pour faire le point après plusieurs chapitres : le A porte sur les chapitres 1 à 3, le B sur les chapitres 4 à 6, le C sur les chapitres 7 et 8 avec des rappels. Chaque devoir dure 1 heure et vaut 20 points : partie 1 sur ${fr2(ccfP1)} points, sans calculatrice ; partie 2 sur ${fr2(ccfP2)} points, avec la calculatrice ; ${fr2(ccfRed)} points pour la rédaction.</p></section>`
+  const ccfList = () => `<section class="chead2 c-brand"><a class="back" href="#/">← Accueil</a><h1>🎓 Trois devoirs bilan</h1>${pgLine(rngTxt(SEC.dnb, SEC.rep - 1))}<p>Pour faire le point après plusieurs chapitres : le A porte sur les chapitres 1 à 3, le B sur les chapitres 4 à 6, le C sur les chapitres 7 et 8 avec des rappels. Chaque devoir dure 1 heure et vaut 20 points : partie 1 sur ${fr2(ccfP1)} points, sans calculatrice ; partie 2 sur ${fr2(ccfP2)} points, avec la calculatrice ; ${fr2(ccfRed)} points pour la rédaction.</p></section>`
     + `<div class="panel"><p><b>⏱️ 1 heure</b> · <b>⚡ partie 1 : 10 min sans calculatrice</b> · <b>🧩 partie 2 : 45 min</b> · <b>✍️ ${fr2(ccfRed)} points de rédaction</b></p><p class="small">Dans la partie 2, les exercices sont indépendants : commence par celui que tu préfères, et laisse une trace de tes essais. Tu peux t’auto-évaluer à la fin, ou faire le devoir sur papier avec le PDF.</p>${DATA.pdfbilan ? `<p><a class="btn ghost" href="${DATA.pdfbilan}" download>📄 Les trois sujets en PDF</a></p>` : ''}</div>`
     + `<div class="grid">${CCF.map(sj => { const b = bestOf(['bilan', sj.id]); return `<a class="card c-brand" href="#/devoirs/${sj.id}"><span class="card-n">${sj.id}</span><span class="card-i">🎓</span><span class="card-t">${esc(sj.titre)}</span><span class="card-d">${sj.exos.map(x => esc(x.t)).join(' · ')}</span><span class="card-p">${b != null ? `★ ${fr2(b)}/20` : '1 heure, sur 20'}</span></a>`; }).join('')}</div>`;
   const ccfView = id => { const sj = CCF.find(x => x.id === id); if (!sj) return ccfList();
-    return `<p><a class="back" href="#/devoirs">← Les devoirs bilan</a></p>` + copie(sj, 'brand', ['bilan', sj.id], `🎓 Devoir bilan ${sj.id} · seconde professionnelle`, 60); };
+    const nx = { A: SEC['dnb-B'], B: SEC['dnb-C'], C: SEC.rep }[sj.id];
+    return `<p><a class="back" href="#/devoirs">← Les devoirs bilan</a></p>${pgLine(rngTxt(SEC['dnb-' + sj.id], nx ? nx - 1 : 0))}${kt('k-eva', '🎓', 'Devoir bilan · évaluation sur 20')}` + copie(sj, 'brand', ['bilan', sj.id], `🎓 Devoir bilan ${sj.id} · seconde professionnelle`, 60); };
 
   /* ---------- glossaire, données, à propos ---------- */
   const wordCard = (w, c) => `<article class="wcard c-${c.col}"><div class="w-ill">${w.pic}</div><h3>${w.mot}${w.abr ? ` <span class="sym">${w.abr}</span>` : ''}</h3><p>${w.def}</p>${w.formule ? `<p class="w-f">${w.formule}</p>` : ''}${w.sens ? `<p class="w-s">↔️ ${w.sens}</p>` : ''}<p class="w-p">« ${w.phrase} »</p></article>`;
@@ -340,7 +428,7 @@
     if (GLO.mode === 'chap') return count + CH.map(c => grp(`${c.icone} Chapitre ${c.n} · ${esc(c.titre)}`, sel.filter(x => x[1] === c))).join('');
     return count + GTHEMES.map(([t, ns]) => grp(t, sel.filter(x => ns.includes(x[1].n)))).join('');
   }
-  const glossaire = () => `<section class="chead2 c-brand"><a class="back" href="#/">← Accueil</a><h1>🔤 Glossaire visuel</h1><p>Les mots du programme, rangés par thème, avec un schéma, une définition et une phrase pour les réutiliser.</p></section>
+  const glossaire = () => `<section class="chead2 c-brand"><a class="back" href="#/">← Accueil</a><h1>🔤 Glossaire visuel</h1>${pgLine(rngTxt(SEC.glo, DATA.pages && DATA.pages.total))}${kt('k-job', '🔤', 'Glossaire')}<p>Les mots du programme, rangés par thème, avec un schéma, une définition et une phrase pour les réutiliser.</p></section>
     <div class="gtools"><label class="gsearch"><span aria-hidden="true">🔎</span><input id="glo-q" type="search" inputmode="search" autocomplete="off" placeholder="Chercher un mot…" aria-label="Chercher un mot dans le glossaire" value="${esc(GLO.q)}"></label>
     <div class="gmodes" role="group" aria-label="Classer les mots">${[['theme', 'Par thème'], ['chap', 'Par chapitre'], ['az', 'De A à Z']].map(([k, l]) => `<button class="btn sm ghost ${GLO.mode === k ? 'on' : ''}" data-gmode="${k}" aria-pressed="${GLO.mode === k}">${l}</button>`).join('')}</div></div><div id="glo-list">${gloList()}</div>`;
   const donnees = () => `<section class="chead2 c-brand"><a class="back" href="#/">← Accueil</a><h1>💾 Mes données</h1><p>Ta progression reste sur cet appareil. Tu peux la sauvegarder dans un fichier, la recharger ailleurs ou l’effacer.</p></section>
@@ -383,14 +471,13 @@
     }
     const go = e.target.closest('[data-goto]'); if (go) { e.preventDefault(); const el = document.getElementById(go.dataset.goto); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const t = e.target.closest('button, [data-say]'); if (!t) return;
+    if (t.dataset.nombres) { store.set('modeAlea', t.dataset.nombres === 'alea'); [SEEDS, TRMAN, MSEED, AUTOS, FSEED].forEach(o => Object.keys(o).forEach(k => delete o[k])); render(); return; }
     if (t.dataset.gmode) { GLO.mode = t.dataset.gmode; $$('[data-gmode]').forEach(b => { b.classList.toggle('on', b === t); b.setAttribute('aria-pressed', b === t); }); $('#glo-list').innerHTML = gloList(); return; }
     if (t.dataset.say) { const el = $(t.dataset.say); if (el) { const cl = el.cloneNode(true); cl.querySelectorAll('.kx').forEach(k => k.replaceWith(' ' + (k.dataset.t || '') + ' ')); cl.querySelectorAll('.say, .t3').forEach(b => b.remove()); speak(cl.textContent); } return; }
     if (t.hasAttribute('data-sais')) { const b = $('.saisbox'); b.hidden = !b.hidden; return; }
     // départ
     if (t.dataset.dk != null && DEP) { const li = t.closest('.dq'), j = +li.dataset.j, q = DEP.d.qs[j], ok = +t.dataset.dk === q.ok; $$('.ch', li).forEach(b => b.classList.toggle('sel', b === t)); depAnswer(j, ok, ok ? `${bravo()} ${q.a !== q.choices[q.ok] ? `(${q.a})` : ''}` : '❌ Pas encore : relis le document.'); return; }
     if (t.hasAttribute('data-dv') && DEP) { const li = t.closest('.dq'), j = +li.dataset.j, q = DEP.d.qs[j], n = (+li.dataset.n || 0) + 1; li.dataset.n = n; const v = TR.verdict({ v: q.v, tol: q.tol, irr: /irréductible/i.test(q.t || '') }, $('.inp', li).value); depAnswer(j, v.ok, v.ok ? `${bravo()}` : n >= 2 ? `❌ Réponse : <b>${q.a}</b>` : '❌ Pas encore : relis le document et réessaie.'); return; }
-    if (t.hasAttribute('data-mandep')) { const c = byId[cur()]; delete DEPSEED[c.id]; const art = $('#dep'); const tmp = document.createElement('div'); tmp.innerHTML = departView(c); art.replaceWith($('#dep', tmp)); return; }
-    if (t.hasAttribute('data-newdep')) { const c = byId[cur()]; DEPSEED[c.id] = rnd9(); const art = $('#dep'); const tmp = document.createElement('div'); tmp.innerHTML = departView(c); art.replaceWith($('#dep', tmp)); return; }
     // leçon
     if (t.dataset.temps) { showTemps(t.closest('.nt'), false); return; }
     if (t.dataset.tout) { showTemps(t.closest('.nt'), true); return; }
@@ -408,7 +495,7 @@
       if (t.hasAttribute('data-check')) { checkTr(card); return; }
       if (t.hasAttribute('data-hint')) { hint(card, genOf(c, en).hints); return; }
       if (t.hasAttribute('data-sol')) { const g = genOf(c, en); $('.fbs', card).insertAdjacentHTML('beforeend', `<p class="sol">👁️ ${g.items.map(it => `${it.k}. ${it.a}`).join(' ; ')}</p>`); t.remove(); return; }
-      if (t.hasAttribute('data-man')) { delete SEEDS[c.id + en.id]; delete TRMAN[c.id + en.id]; const tmp = document.createElement('div'); tmp.innerHTML = trCard(c, en, trAll(c).indexOf(en)); const nc = tmp.firstElementChild; card.replaceWith(nc); mountTr(nc); return; }
+      if (t.hasAttribute('data-man')) { SEEDS[c.id + en.id] = fnv(c.id + '-' + en.id); TRMAN[c.id + en.id] = true; const tmp = document.createElement('div'); tmp.innerHTML = trCard(c, en, trAll(c).indexOf(en)); const nc = tmp.firstElementChild; card.replaceWith(nc); mountTr(nc); return; }
       if (t.hasAttribute('data-new')) { SEEDS[c.id + en.id] = rnd9(); delete TRMAN[c.id + en.id]; const tmp = document.createElement('div'); tmp.innerHTML = trCard(c, en, trAll(c).indexOf(en)); const nc = tmp.firstElementChild; card.replaceWith(nc); mountTr(nc); return; } }
     // problèmes
     const pb = t.closest('.pb');

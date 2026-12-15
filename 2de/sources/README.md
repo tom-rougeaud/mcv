@@ -28,6 +28,13 @@ node notice/make-notice.js && python3 notice/make-notice.py   # notice d’insta
 
 La version professeur n’est pas publiée.
 
+## Déroulé identique au manuel (décembre 2026)
+- `python3 make3.py --eleve` écrit aussi `content/pages3.json` : pour chaque chapitre, la liste ordonnée des éléments de chaque page du manuel (ouverture, automatismes, notion, exercice n° X, exercice résolu, problème, métier, « Je fais le point »). `build-app3.js` l’embarque ; l’appli ne contient donc **aucun numéro écrit à la main**.
+- Dans l’appli : `#/cX` = sommaire des pages du chapitre ; `#/cX/pNN` = un écran par page du manuel, avec bandeau fixe « Page NN du manuel » ; `#/cX/bonus` = ce qui n’est pas dans le manuel (exercice résolu à compléter, simulateur, mots à connaître, rappels du collège). Les anciens liens (`/depart`, `/notions`, `/methodes`, `/problemes`) redirigent vers la bonne page.
+- Chaque élément porte un encart « type de contenu » (ouverture, automatismes, leçon, calculs, exercice n° X, problème, méthode, métier, bilan, devoir bilan).
+- Nombres : ceux du manuel par défaut (même graine FNV que `seedOf` de `gen3.js`) ; boutons « Ceux du manuel / Aléatoires » en haut de page (mode projection) et par exercice.
+- Contrôles : `python3 test-app3.py "$PWD/../index.html"` (page par page) et `python3 test-manuel.py "$PWD/../index.html" ../pdf/maths-et-mcv-2de.pdf` (les nombres affichés se retrouvent dans le PDF, page par page ; 2 écarts connus = exposants lus « 122 » et « 92 » par pdftotext).
+
 ## Règle d’exactitude des réponses
 Une valeur exacte n’est acceptée qu’exacte ; une valeur arrondie n’existe que si l’énoncé annonce l’arrondi, et n’est acceptée qu’à la demi-unité du rang demandé. Les réponses sont toujours calculées par le code, jamais écrites à la main.
 
