@@ -9,6 +9,7 @@
    Aucune évaluation par eval ou Function : un petit analyseur arithmétique maison lit les expressions. */
 (function (root) {
   'use strict';
+  const HOLE = /□/;   /* case vide laissée par la mini-barre (shared/mathbar.js) : une réponse qui en contient n’est jamais validée */
 
   /* ===== 1. Unités : écriture normalisée → écritures acceptées (sans accent, en minuscules) ===== */
   const UNITS = {
@@ -109,7 +110,7 @@
   }
 
   /* tous les nombres d’une phrase : [{ v, unit, i }] (i = rang du mot) */
-  function candidates(str, hint) {
+  function candidates(str, hint) { if (HOLE.test(String(str))) return [];
     /* 1.200 = 1 200 seulement si l’attendu dépasse 1000 et que le point n’est pas une décimale (pas de « 1 477.811 ») */
     let s = prep(Number.isFinite(hint) && Math.abs(hint) >= 1000 ? String(str).replace(/(?<![\d\s.,])\d{1,3}(?:\.\d{3})+(?![\d.,])/g, z => z.replace(/\./g, '')) : str);
     const whole = readPure(s); if (whole) return [{ v: whole.v, unit: whole.unit, i: 0 }];
@@ -156,7 +157,7 @@
   const roundDigits = tol => { if (!(tol > 1e-6)) return null; const d = -Math.log10(2 * (tol - 1e-9)); return Math.abs(d - Math.round(d)) < 1e-6 && d >= 0 && d <= 6 ? Math.round(d) : null; };
   /* réponse attendue « algébrique » : lettres isolées (x, f, n…) et aucun vrai mot */
   const isAlg = E => { const nu = prep(stripTags(E)).replace(/√/g, ''); return !/[a-z]{3,}/.test(nu) && /(^|[^a-z])[a-z]([^a-z]|$)/.test(nu); };
-  function judgeNum(it, s, ctx) {
+  function judgeNum(it, s, ctx) { if (HOLE.test(String(s))) return { ok: false, got: NaN, msg: 'Complète d’abord les cases □.' };
     const raw = String(s == null ? '' : s); if (raw.trim() === '') return { ok: false, empty: true };
     if (it.a != null && needsText(it.a) && isAlg(it.a) && exprMatch(it.a, raw)) return { ok: true };       // réponse écrite « 5x » acceptée
     if (/\dx(?![\d(])|[+\-*\/^]\s*x\b|\bx\s*[+\-^]/.test(prep(raw))) return { ok: false };   // une expression en x n’est pas un nombre
@@ -229,7 +230,7 @@
 
   /* ===== 8. Jugement universel d’une réponse écrite attendue sous forme de texte ===== */
   /* expected : texte de la correction (« 12,5 cm », « 3x + 5 », « oui », « un losange ») ; typed : saisie de l’élève ; opts : { unit, text (consigne) } */
-  function judgeText(expected, typed, opts) {
+  function judgeText(expected, typed, opts) { if (HOLE.test(String(typed))) return 'ko';
     const E = stripTags(expected).trim(), T = String(typed == null ? '' : typed).trim(), cons = fold((opts && opts.text) || '');
     if (!T) return 'ko';
     if (/^\s*=/.test(E)) {                                                // formule de tableur : =NB.SI(B2:B37;22)
@@ -241,6 +242,9 @@
       if (pure) { const r = judgeNum({ v: pure.v, tol: 1e-6 + Math.abs(pure.v) * 1e-9, u: pure.unit || (opts && opts.unit) || null }, T); return r.ok ? 'ok' : 'ko'; }
       return textMatch(E, T);
     }
+    { const same = z => fold(z).replace(/\s+/g, '').replace(/[−–]/g, '-').replace(/[′’]/g, "'").replace(/ˣ/g, '^x').replace(/\^\(x\)/g, '^x');   // même écriture que la réponse (eˣ = e^x, f′ = f') : juste
+      const S = z => same(z).replace(/[.;!]+$/, '');                    // un point final ne change rien
+      if (S(E) === S(T) || (/=/.test(E) && !/=/.test(T) && S(E.replace(/^.*=/, '')) === S(T))) return 'ok'; }   // « eˣ » seul suffit pour « f′(x) = eˣ »
     if (isAlg(E)) {                                                          // expression ou équation avec une lettre
       if (exprMatch(E, T)) return (/^factorise/.test(cons) && !/\(/.test(T)) || (/^developpe/.test(cons) && /\(/.test(T)) ? 'ko' : 'ok';
       return 'ko';
@@ -250,7 +254,7 @@
 
   /* ===== 8 bis. Jugement d’un exercice de « Mécanique » (nombre, plusieurs nombres, expression, mot) =====
      it = { t (consigne), a (correction écrite), v?, tol?, vs? } ; renvoie 'ok', 'ko' ou 'cmp' */
-  function judgeItem(it, s) {
+  function judgeItem(it, s) { if (HOLE.test(String(s))) return 'ko';
     s = String(s == null ? '' : s).trim(); if (!s) return 'ko';
     if (it.vs) {
       const got = candidates(s).map(c => c.v).sort((a, b) => a - b), want = it.vs.slice().sort((a, b) => a - b), uniq = a => a.filter((v, i) => a.indexOf(v) === i), g = uniq(got), w = uniq(want);
@@ -268,7 +272,7 @@
   }
 
   /* ===== 10. Compatibilité : remplace le lecteur de nombres de gens.js ===== */
-  function parse(s) {
+  function parse(s) { if (HOLE.test(String(s))) return NaN;
     if (s == null) return NaN;
     const c = candidates(String(s));
     return c.length ? c[c.length - 1].v : NaN;

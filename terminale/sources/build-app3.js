@@ -80,6 +80,7 @@ ${[1, 2, 3, 4, 5, 6, 7].filter(n => fs.existsSync(path.join(HERE, 'shared/t' + n
 <script>${js(rd('app/widgets.js'))}</script>
 <script type="application/json" id="mcv-data">${json}</script>
 <script>${js(rd('app/app3.js'))}</script>
+<script>${js(rd('shared/mathbar.js'))}</script>
 <script>${js(rd('lib/svgfit.js'))}</script>
 <script>try { MCVfit.watch(document.getElementById('main')); } catch (e) { }</script>
 <script>window.MCVPWA={"name": "Maths et MCV · Tle", "short": "Maths et MCV Tle", "key": "mcvtle.v1", "color": "#6B74D1", "ink": "#FFFFFF"};</script>
