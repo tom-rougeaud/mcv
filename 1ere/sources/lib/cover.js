@@ -1,10 +1,10 @@
-/* Couverture « Maths et MCV · 2de » : composition graphique façon manuel d’éditeur.
+/* Couverture « Maths et MCV · 1re » : composition graphique façon manuel d’éditeur.
    Mosaïque de tuiles (pictogrammes sobres du commerce et des maths) + bloc titre. Sans personnage.
    viewBox 840 × 1188 (1 unité = 0,25 mm). */
 'use strict';
 const NAVY = '#2B2D7C', YEL = '#FFC233', INK = '#1D2240', W = '#FFFFFF';
 const K = { blue: '#1D5FC2', green: '#1E7F45', red: '#C2332A', orange: '#B05200', violet: '#7438C0', teal: '#08767C', gold: '#755C00', navy2: '#4446B8' };
-const T = (x, y, s, fs, o = {}) => `<text x="${x}" y="${y}" font-family="Inter" font-size="${fs}" font-weight="${o.w || 800}" fill="${o.f || W}"${o.a ? ` text-anchor="${o.a}"` : ''}${o.ls ? ` letter-spacing="${o.ls}"` : ''}>${s}</text>`;
+const T = (x, y, s, fs, o = {}) => `<text x="${x}" y="${y}" font-family="Nunito Sans" font-size="${fs}" font-weight="${o.w || 800}" fill="${o.f || W}"${o.a ? ` text-anchor="${o.a}"` : ''}${o.ls ? ` letter-spacing="${o.ls}"` : ''}>${s}</text>`;
 const tile = (x, y, w, h, c, inner) => `<g transform="translate(${x} ${y})"><rect width="${w}" height="${h}" rx="26" fill="${c}"/>${inner(w, h)}</g>`;
 const SW = 'stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"';
 
@@ -49,7 +49,7 @@ function cover() {
   // bloc titre
   const ty = cy(4) + 10;
   s += `<rect x="40" y="${ty}" width="760" height="${1188 - ty - 40}" rx="30" fill="${NAVY}"/>`;
-  s += `<rect x="84" y="${ty + 34}" width="176" height="52" rx="26" fill="${YEL}"/>` + T(172, ty + 69, '2de Bac Pro', 24, { f: NAVY, a: 'middle' });
+  s += `<rect x="84" y="${ty + 34}" width="176" height="52" rx="26" fill="${YEL}"/>` + T(172, ty + 69, '1re Bac Pro', 24, { f: NAVY, a: 'middle' });
   s += T(84, ty + 168, 'Maths et MCV', 90, { ls: -2 });
   s += `<rect x="84" y="${ty + 192}" width="120" height="10" rx="5" fill="${YEL}"/>`;
   s += T(84, ty + 246, 'Métiers de la relation client', 32, { w: 700 });

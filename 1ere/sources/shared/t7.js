@@ -1,8 +1,11 @@
-/* 1re · chapitre 7 — Probabilités : évènements, contraire, réunion, intersection, tableau croisé. */
+/* Auteur : Tom Rougeaud · réalisé avec l’aide de Claude Opus 5.5 (Anthropic) · CC BY-NC 4.0 */
+/* 1re · chapitre 7 — Probabilités : évènement et contraire, réunion et intersection, tableau croisé, arbre pondéré.
+   Une probabilité saisie peut s’écrire en fraction, en décimal ou en pourcentage (drapeau pc des réponses). */
 (function (root) {
   'use strict';
   const { DEP, TR, H } = typeof module !== 'undefined' ? require('./train.js').MCVT : root.MCVT;
-  const { fr, rnd, tb, T, num, qcm, pick, int, shuffle, P, xs: XS } = H;
+  const { fr, rnd, tb, T, num, qcm, pick, int, shuffle, P, xs: XS, lv, sb, svg } = H;
+  const PC = items => { items.forEach(it => { if (it.v != null && it.v >= 0 && it.v <= 1) it.pc = 1; }); return items; };   // réponses « probabilité » : 3/8, 0,375 ou 37,5 %
   const PIE = typeof module !== 'undefined' ? require('./pie.js') : root.MCVPIE;
   const WC = { '#C2332A': PIE.col(2), '#FFC233': PIE.col(0), '#DCE2F2': PIE.col(5) };
   const C1 = '#C2332A', C2 = '#FFC233', C3 = '#DCE2F2', INK = P.INK;
@@ -30,80 +33,73 @@
     return { titre: 'La roue du jeu-concours', doc: `<div class="wfig">${svg}</div><p class="srcl">Roue de ${n} secteurs égaux, lancée une fois par client.</p>`,
       qs: [{ t: 'Combien la roue a-t-elle de secteurs ?', kind: 'num', v: n, tol: .01, a: String(n) },
         { t: 'Combien de secteurs donnent un bon de 5 € ?', kind: 'num', v: p, tol: .01, a: String(p) },
-        { t: 'Quelle est la probabilité de gagner le bon de 50 € ? (en décimal)', kind: 'num', v: pr(g, n), tol: .0006, a: `1 ÷ ${n} = ${fr(pr(g, n))}` },
+        { t: 'Quelle est la probabilité de gagner le bon de 50 € ? (en fraction ou en décimal)', kind: 'num', pc: 1, v: pr(g, n), tol: .0006, a: `1 ÷ ${n} = ${fr(pr(g, n))}` },
         { t: 'Quel résultat est le plus probable ?', kind: 'qcm', choices: ['bon de 50 €', 'bon de 5 €', 'perdu'], ok: 2, a: `perdu : ${l} secteurs sur ${n}` },
-        { t: 'Quelle est la probabilité de gagner un bon (50 € ou 5 €) ? (en décimal)', kind: 'num', v: pr(g + p, n), tol: .0006, a: `${g + p} ÷ ${n} = ${fr(pr(g + p, n))}` }] };
+        { t: 'Quelle est la probabilité de gagner un bon (50 € ou 5 €) ? (en fraction ou en décimal)', kind: 'num', pc: 1, v: pr(g + p, n), tol: .0006, a: `${g + p} ÷ ${n} = ${fr(pr(g + p, n))}` }] };
   };
 
   /* e1 · une loi de probabilité sans équiprobabilité (roue à secteurs inégaux) */
-  TR.c7e1 = R => {
+  lv('c7e1', (R) => {
     const p1 = pick(R, [.05, .1]), p2 = pick(R, [.15, .2, .25]), p3 = pick(R, [.1, .2, .3]), p4 = rnd(1 - p1 - p2 - p3, 2);
     const parts = [[p1, C1, 'gros lot'], [p2, C2, 'petit lot'], [p3, '#9DB9EA', 'bon de réduction'], [p4, C3, 'perdu']];
     let x = 40, s = ''; parts.forEach(([p, f, t], i) => { const w = p * 520; s += `<rect x="${x.toFixed(1)}" y="40" width="${w.toFixed(1)}" height="46" fill="${f}" stroke="${INK}" stroke-width="1.6"/>` + (w > 40 ? T((x + w / 2).toFixed(1), 69, i === 3 ? '?' : fr(p), { fs: 14 }) : '') + T((x + w / 2).toFixed(1), 110 + (i % 2) * 16, t, { fs: 12, c: 'ts' }); x += w; });
     const svg = `<svg viewBox="0 0 600 140" class="pic vis trs" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Probabilités des secteurs d’une roue">${s}${T(40, 28, '0', { fs: 12, a: 'start', c: 'ts' })}${T(560, 28, '1', { fs: 12, a: 'end', c: 'ts' })}</svg>`;
     const tabl = `<table class="dt tcx dt-sm dt-c"><thead><tr><th>Issue</th><th>gros lot</th><th>petit lot</th><th>bon de réduction</th><th>perdu</th></tr></thead><tbody><tr><th>Probabilité</th><td>${fr(p1)}</td><td>${fr(p2)}</td><td>${fr(p3)}</td><td>${tb('a', fr(p4), 12)}</td></tr></tbody></table>`;
     const items = [num('a', p4, 2, fr(p4), [{ v: rnd(p1 + p2 + p3, 2), m: 'C’est la somme des trois autres. La probabilité de « perdu » est 1 moins cette somme.' }]), num('b', rnd(p1 + p2, 2), 2, fr(rnd(p1 + p2, 2))), num('c', rnd(1 - p1 - p2, 2), 2, fr(rnd(1 - p1 - p2, 2)), [{ v: rnd(p1 + p2, 2), m: 'C’est P(gagner un lot). On demande l’évènement contraire : 1 − P(gagner un lot).' }]), qcm('d', ['oui', 'non'], 1, 'non : les issues n’ont pas toutes la même probabilité')];
-    XS(items, { a: `1 − (${fr(p1)} + ${fr(p2)} + ${fr(p3)}) = 1 − ${fr(rnd(p1 + p2 + p3, 2))} = ${fr(p4)}`, b: `${fr(p1)} + ${fr(p2)} = ${fr(rnd(p1 + p2, 2))}`, c: `1 − ${fr(rnd(p1 + p2, 2))} = ${fr(rnd(1 - p1 - p2, 2))}` });
+    XS(PC(items), { a: `1 − (${fr(p1)} + ${fr(p2)} + ${fr(p3)}) = 1 − ${fr(rnd(p1 + p2 + p3, 2))} = ${fr(p4)}`, b: `${fr(p1)} + ${fr(p2)} = ${fr(rnd(p1 + p2, 2))}`, c: `1 − ${fr(rnd(p1 + p2, 2))} = ${fr(rnd(1 - p1 - p2, 2))}` });
     return { titre: 'Une roue sans équiprobabilité', consigne: 'Les secteurs de la roue n’ont pas la même taille. Le tableau donne la probabilité de chaque issue.', support: svg + tabl + `<p class="tr-l">a. P(perdu) dans le tableau &nbsp; b. P(gagner un lot) = P(gros lot) + P(petit lot) = ${tb('b', items[1].a, 12)}</p><p class="tr-l">c. P(ne pas gagner de lot) = ${tb('c', items[2].a, 12)} &nbsp; d. Les issues sont-elles équiprobables ?</p>`, items,
       hints: ['La somme des probabilités de toutes les issues vaut 1.', '« Gros lot » et « petit lot » sont incompatibles : on additionne.', 'Ne pas gagner de lot est le contraire de gagner un lot.'] };
-  };
-
-  /* pour aller plus loin · tickets : probabilité, contraire, réunion d’évènements incompatibles */
-  TR.c7t1 = R => {
-    const n = pick(R, [20, 25, 40, 50]), g = pick(R, [1, 2]), p = pick(R, [3, 4, 5, 6]), l = n - g - p;
-    const sv = grille(n, [[g, C1, 'gros lot'], [p, C2, 'petit lot'], [l, C3, 'perdu']], `${n} tickets`);
-    const items = [num('a', pr(g, n), 3, fr(pr(g, n)), [{ v: g, m: 'Une probabilité est un quotient : cas favorables ÷ cas possibles.' }]), num('b', pr(g + p, n), 3, fr(pr(g + p, n)), [{ v: pr(p, n), m: 'Gagner un lot, c’est gagner le gros lot ou un petit lot : additionne les deux.' }]), num('c', pr(l, n), 3, fr(pr(l, n)), [{ v: pr(g + p, n), m: 'C’est la probabilité de gagner. Perdre est l’évènement contraire : 1 − P(gagner).' }]), qcm('d', ['oui', 'non'], 0, 'oui : un ticket ne peut pas être à la fois gros lot et petit lot')];
-    XS(items, { a: `${g} ÷ ${n} = ${fr(pr(g, n))}`, b: `(${g} + ${p}) ÷ ${n} = ${g + p} ÷ ${n} = ${fr(pr(g + p, n))}`, c: `1 − ${fr(pr(g + p, n))} = ${fr(pr(l, n))}, soit ${l} ÷ ${n}` });
-    return { titre: 'Tirer un ticket', consigne: `Une urne contient ${n} tickets, chacun a la même chance d’être tiré. On tire un ticket au hasard. Donne les probabilités en décimal.`, support: sv + `<p class="tr-l">a. P(gros lot) = ${tb('a', items[0].a, 14)} &nbsp; b. P(gagner un lot) = ${tb('b', items[1].a, 14)}</p><p class="tr-l">c. P(perdre) = ${tb('c', items[2].a, 14)} (évènement contraire de « gagner un lot »)</p><p class="tr-l">d. Les évènements « gros lot » et « petit lot » sont-ils incompatibles ?</p>`, items,
-      hints: ['Compte les cases de la bonne couleur, puis divise par le nombre total de tickets.', 'Pour des évènements incompatibles, on additionne les probabilités.', 'P(contraire) = 1 − P(évènement).'] };
-  };
+  });
 
   /* e2 · réunion et intersection avec un diagramme */
-  TR.c7e2 = R => {
+  lv('c7e2', (R) => {
     const N = pick(R, [100, 200]), nA = pick(R, [40, 50, 60, 70]), nB = pick(R, [30, 40, 50]), nAB = pick(R, [10, 15, 20]), u = nA + nB - nAB;
     const items = [num('a', nA - nAB, 0, String(nA - nAB), [{ v: nA, m: 'Dans la zone « seulement A », on enlève ceux qui sont aussi dans B.' }]), num('b', u, 0, String(u), [{ v: nA + nB, m: 'Tu as compté deux fois la partie commune : enlève-la une fois.' }]), num('c', pr(nAB, N), 3, fr(pr(nAB, N))), num('d', pr(u, N), 3, fr(pr(u, N)), [{ v: pr(nA + nB, N), m: 'P(A ou B) = P(A) + P(B) − P(A et B) : n’oublie pas d’enlever la partie commune.' }]), num('e', pr(N - u, N), 3, fr(pr(N - u, N)))];
-    XS(items, { a: `${nA} − ${nAB} = ${nA - nAB}`, b: `${nA} + ${nB} − ${nAB} = ${u}`, c: `${nAB} ÷ ${N} = ${fr(pr(nAB, N))}`, d: `${u} ÷ ${N} = ${fr(pr(u, N))}`, e: `(${N} − ${u}) ÷ ${N} = ${N - u} ÷ ${N} = ${fr(pr(N - u, N))}` });
-    return { titre: 'Et, ou', consigne: `Sur ${N} clients, ${nA} ont la carte de fidélité (A), ${nB} ont acheté en ligne (B) et ${nAB} ont les deux. Complète le diagramme et calcule les probabilités pour un client pris au hasard (en décimal).`, support: venn(N, nA, nB, nAB, 'A : carte', 'B : en ligne', { A: ['a', String(nA - nAB)] }) + `<p class="tr-l">a. Clients avec la carte seulement : case a du diagramme &nbsp; b. Clients dans A ou B : ${tb('b', items[1].a, 12)}</p><p class="tr-l">c. P(A et B) = ${tb('c', items[2].a, 14)} &nbsp; d. P(A ou B) = ${tb('d', items[3].a, 14)} &nbsp; e. P(ni A ni B) = ${tb('e', items[4].a, 14)}</p>`, items,
+    XS(PC(items), { a: `${nA} − ${nAB} = ${nA - nAB}`, b: `${nA} + ${nB} − ${nAB} = ${u}`, c: `${nAB} ÷ ${N} = ${fr(pr(nAB, N))}`, d: `${u} ÷ ${N} = ${fr(pr(u, N))}`, e: `(${N} − ${u}) ÷ ${N} = ${N - u} ÷ ${N} = ${fr(pr(N - u, N))}` });
+    return { titre: 'Et, ou', consigne: `Sur ${N} clients, ${nA} ont la carte de fidélité (A), ${nB} ont acheté en ligne (B) et ${nAB} ont les deux. Complète le diagramme et calcule les probabilités pour un client pris au hasard (en fraction ou en décimal).`, support: venn(N, nA, nB, nAB, 'A : carte', 'B : en ligne', { A: ['a', String(nA - nAB)] }) + `<p class="tr-l">a. Clients avec la carte seulement : case a du diagramme &nbsp; b. Clients dans A ou B : ${tb('b', items[1].a, 12)}</p><p class="tr-l">c. P(A et B) = ${tb('c', items[2].a, 14)} &nbsp; d. P(A ou B) = ${tb('d', items[3].a, 14)} &nbsp; e. P(ni A ni B) = ${tb('e', items[4].a, 14)}</p>`, items,
       hints: ['Le centre du diagramme compte les clients qui sont dans A et dans B.', 'A ou B : on additionne les trois zones colorées.', 'Ni A ni B : ce qui reste en dehors des deux disques.'] };
-  };
+  });
 
   /* e3 · tableau croisé */
-  TR.c7e3 = R => {
+  lv('c7e3', (R) => {
     const a = pick(R, [40, 45, 52, 60]), b = pick(R, [8, 10, 12, 15]), c = pick(R, [60, 66, 70, 75]), d = pick(R, [20, 24, 25, 30]), N = a + b + c + d;
     const L = a + b, M = c + d, S = a + c;
     const items = [num('a', L, 0, String(L)), num('b', S, 0, String(S)), num('c', N, 0, String(N)), num('d', rnd(a / N, 3), 3, fr(rnd(a / N, 3)), [{ v: rnd(a / L, 3), m: 'Ici on prend un client parmi tous les clients : divise par le total général.' }]), num('e', rnd(a / L, 3), 3, fr(rnd(a / L, 3)), [{ v: rnd(a / N, 3), m: '« Parmi les clients en ligne » : divise par le total de la ligne « en ligne ».' }, { v: rnd(a / S, 3), m: 'Divise par le total des clients en ligne, pas par celui des satisfaits.' }])];
     const tabl = `<table class="dt tcx dt-sm dt-c"><thead><tr><th></th><th>satisfait</th><th>pas satisfait</th><th>total</th></tr></thead><tbody><tr><th>en ligne</th><td>${a}</td><td>${b}</td><td>${tb('a', String(L), 12)}</td></tr><tr><th>en magasin</th><td>${c}</td><td>${d}</td><td>${M}</td></tr><tr><th>total</th><td>${tb('b', String(S), 12)}</td><td>${b + d}</td><td>${tb('c', String(N), 12)}</td></tr></tbody></table>`;
-    XS(items, { a: `${a} + ${b} = ${L}`, b: `${a} + ${c} = ${S}`, c: `${L} + ${M} = ${N}`, d: `${a} ÷ ${N} ≈ ${fr(rnd(a / N, 3))}`, e: `${a} ÷ ${L} ≈ ${fr(rnd(a / L, 3))}` });
-    return { titre: 'Un tableau croisé', consigne: 'Une enquête classe les clients selon leur mode d’achat et leur satisfaction. Complète les totaux (a, b, c), puis calcule les probabilités en décimal, arrondies au millième.', support: tabl + `<p class="tr-l">d. P(en ligne et satisfait) = ${tb('d', items[3].a, 14)}</p><p class="tr-l">e. Probabilité qu’un client soit satisfait sachant qu’il achète en ligne : P<sub>en ligne</sub>(satisfait) = ${tb('e', items[4].a, 14)}</p>`, items,
+    XS(PC(items), { a: `${a} + ${b} = ${L}`, b: `${a} + ${c} = ${S}`, c: `${L} + ${M} = ${N}`, d: `${a} ÷ ${N} ≈ ${fr(rnd(a / N, 3))}`, e: `${a} ÷ ${L} ≈ ${fr(rnd(a / L, 3))}` });
+    return { titre: 'Un tableau croisé', consigne: 'Une enquête classe les clients selon leur mode d’achat et leur satisfaction. Complète les totaux (a, b, c), puis calcule les probabilités en décimal, arrondies au millième.', support: tabl + `<p class="tr-l">d. P(en ligne et satisfait) = ${tb('d', items[3].a, 14)}</p><p class="tr-l">e. Sachant qu’un client achète en ligne, probabilité qu’il soit satisfait (au millième) : ${tb('e', items[4].a, 14)}</p>`, items,
       hints: ['Additionne chaque ligne et chaque colonne.', 'Pour un client pris parmi tous : divise par le total général.', '« Parmi les clients en ligne » : divise par le total de cette ligne.'] };
-  };
-  if (typeof module !== 'undefined') module.exports = { grille, venn };
-  else root.MCVT7 = { grille, venn };
+  });
+
   /* ===== exercices ajoutés : notions 1 (expérience aléatoire) et 5 (probabilité conditionnelle) ===== */
-  {
-    const { Q, fr, rnd, pick, int, table } = H;
-    TR.c7e4 = R => {
-      const N = pick(R, [20, 25, 50]), g = int(R, 1, 3), p = int(R, 3, 8), perdu = N - g - p;
-      return Q('Expérience aléatoire et probabilité', `Une roue de loterie est partagée en ${N} secteurs identiques : on la fait tourner et on regarde le secteur indiqué.`, [
-        { lab: 'Nombre d’issues possibles (secteurs)', v: N, d: 0, w: 12, x: `Il y a ${N} secteurs : ${g} + ${p} + ${perdu} = ${N} issues possibles.` },
-        { lab: 'P(gros lot)', v: g / N, d: 3, w: 14, x: `${g} secteur${g > 1 ? 's' : ''} favorable${g > 1 ? 's' : ''} sur ${N} : ${g} ÷ ${N} = ${fr(g / N, 3)}` },
-        { lab: 'P(gagner un lot, gros ou petit)', v: (g + p) / N, d: 3, w: 14, x: `(${g} + ${p}) ÷ ${N} = ${g + p} ÷ ${N} = ${fr((g + p) / N, 3)}`, err: [{ v: p / N, m: 'Gagner un lot, c’est le gros lot OU le petit lot : ajoute les deux.' }] },
-        { lab: 'P(perdu)', v: perdu / N, d: 3, w: 14, x: `${perdu} ÷ ${N} = ${fr(perdu / N, 3)}. Contrôle : ${fr(g / N, 3)} + ${fr(p / N, 3)} + ${fr(perdu / N, 3)} = 1.` },
-        { lab: 'Une probabilité peut-elle valoir 1,2 ?', qcm: ['oui', 'non'], ok: 1, x: 'Une probabilité est toujours comprise entre 0 et 1 : 1,2 est impossible.' }],
-        ['Probabilité = issues favorables ÷ issues possibles.', 'La somme des probabilités de toutes les issues vaut 1.', 'Une probabilité est toujours entre 0 et 1.'],
-        table(['Issue', 'Gros lot', 'Petit lot', 'Perdu'], [['Nombre de secteurs', g, p, perdu]]));
-    };
-    TR.c7e5 = R => {
-      let ab, anb, nab, nanb; do { ab = int(R, 15, 40); anb = int(R, 20, 60); nab = int(R, 20, 50); nanb = int(R, 25, 70); } while (ab + anb === ab + nab);
-      const nA = ab + anb, nB = ab + nab, N = nA + nanb + nab, pAB = rnd(ab / nA, 2), pBA = rnd(ab / nB, 2);
-      return Q('La probabilité conditionnelle', `On interroge ${N} clients. A : « le client a la carte de fidélité ». B : « il achète en ligne ». On en choisit un au hasard.`, [
-        { lab: 'P(A), au centième', v: rnd(nA / N, 2), d: 2, w: 14, x: `${nA} ÷ ${N} ≈ ${fr(nA / N, 3)} ≈ ${fr(rnd(nA / N, 2))}` },
-        { lab: 'P(A ∩ B), au centième', v: rnd(ab / N, 2), d: 2, w: 14, x: `${ab} ÷ ${N} ≈ ${fr(ab / N, 3)} ≈ ${fr(rnd(ab / N, 2))}` },
-        { lab: 'P_A(B) : parmi les clients avec carte, la proportion qui achète en ligne (au centième)', v: pAB, d: 2, w: 14, x: `On se limite aux ${nA} clients de A : ${ab} ÷ ${nA} ≈ ${fr(ab / nA, 3)} ≈ ${fr(pAB)}`, err: [{ v: rnd(ab / N, 2), m: 'Pour P_A(B), on divise par n(A), pas par le total.' }, { v: pBA, m: 'P_A(B) : on se place parmi les clients de A.' }] },
-        { lab: 'P_B(A) : parmi les clients qui achètent en ligne, la proportion avec carte (au centième)', v: pBA, d: 2, w: 14, x: `On se limite aux ${nB} clients de B : ${ab} ÷ ${nB} ≈ ${fr(ab / nB, 3)} ≈ ${fr(pBA)}`, err: [{ v: pAB, m: 'P_B(A) : on se place parmi les clients de B.' }] },
-        { lab: `P_A(B) et P_B(A) sont-elles égales ici (${fr(pAB)} et ${fr(pBA)}) ?`, qcm: ['oui', 'non'], ok: pAB === pBA ? 0 : 1, x: `${fr(pAB)} ≠ ${fr(pBA)} : en général, P_A(B) et P_B(A) sont différentes.` }],
-        ['P_A(B) = n(A ∩ B) ÷ n(A) : on divise par le groupe de départ A.', 'P_B(A) = n(A ∩ B) ÷ n(B).', 'En général, P_A(B) n’est pas égale à P_B(A).'],
-        table(['', 'B : en ligne', 'non B', 'Total'], [['A : avec carte', ab, anb, nA], ['non A', nab, nanb, nab + nanb], ['Total', nB, anb + nanb, N]]));
-    };
-  }
+
+  /* arbre pondéré à deux niveaux : nœuds (textes), poids des branches (texte ou case à compléter [k, réponse]) ; aucune étiquette ne touche une branche */
+  const arbre = (n1, w1, n2, w2, res) => {
+    const W = (x, y, v) => Array.isArray(v) ? sb(x - 26, y - 12, 52, v[0], v[1], 24) : T(x, y + 5, v, { fs: 14, c: 'kt' });
+    let s = `<circle cx="32" cy="130" r="4" class="k"/>`;
+    s += `<path d="M36 130L150 70M36 130L150 190" fill="none" class="ks" stroke-width="2"/>` + W(75, 78, w1[0]) + W(75, 188, w1[1]);
+    s += T(200, 75, n1[0], { fs: 14 }) + T(200, 195, n1[1], { fs: 14 });
+    s += `<path d="M250 70L362 40M250 70L362 100M250 190L362 160M250 190L362 220" fill="none" class="ks" stroke-width="2"/>`;
+    s += W(300, 34, w2[0][0]) + W(300, 112, w2[0][1]) + W(300, 150, w2[1][0]) + W(300, 232, w2[1][1]);
+    [[44, n2[0]], [104, n2[1]], [164, n2[0]], [224, n2[1]]].forEach(([y, t]) => { s += T(392, y + 5, t, { fs: 14 }); });
+    (res || []).forEach((r, i) => { s += Array.isArray(r) ? sb(436, [44, 104, 164, 224][i] - 12, 96, r[0], r[1], 24) : T(436, [44, 104, 164, 224][i] + 5, r, { fs: 13, a: 'start', c: 'ts' }); });
+    return svg(600, 252, s, 'Arbre pondéré à deux niveaux');
+  };
+
+  /* e4 · arbre pondéré : compléter les branches, probabilité d’un chemin, somme des chemins */
+  lv('c7e4', (R) => {
+    const [l1, l2, ev] = pick(R, [['semaine', 'week-end', 'le client achète un accessoire'], ['carte', 'espèces', 'le client demande un ticket cadeau'], ['en ligne', 'en magasin', 'le client retourne l’article'], ['abonné', 'non abonné', 'le client utilise un bon de réduction']]);
+    const p = pick(R, [.6, .7, .8, .4, .3, .65, .75]), qa = pick(R, [.2, .3, .4, .25, .15, .1]), qb = pick(R, [.5, .4, .1, .35, .05, .2]);
+    const pb = rnd(1 - p, 2), qa2 = rnd(1 - qa, 2), qb2 = rnd(1 - qb, 2), c1 = rnd(p * qa, 4), c2 = rnd(pb * qb, 4), pA = rnd(c1 + c2, 4);
+    const items = PC([num('a', pb, 2, fr(pb), [{ v: p, m: 'Les deux branches qui partent du même point ont une somme égale à 1 : 1 − ' + fr(p) + '.' }]), num('b', qa2, 2, fr(qa2)),
+      num('c', c1, 4, fr(c1), [{ v: rnd(p + qa, 4), m: 'Le long d’un chemin, on multiplie les probabilités ; on n’additionne pas.' }]),
+      num('d', c2, 4, fr(c2), [{ v: rnd(pb + qb, 4), m: 'Le long d’un chemin, on multiplie les probabilités.' }]),
+      num('e', pA, 4, fr(pA), [{ v: rnd(qa + qb, 4), m: 'On additionne les probabilités des chemins qui mènent à A, pas les probabilités des branches.' }])]);
+    XS(items, { a: `1 − ${fr(p)} = ${fr(pb)}`, b: `1 − ${fr(qa)} = ${fr(qa2)}`, c: `${fr(p)} × ${fr(qa)} = ${fr(c1)}`, d: `${fr(pb)} × ${fr(qb)} = ${fr(c2)}`, e: `${fr(c1)} + ${fr(c2)} = ${fr(pA)}` });
+    const sup = arbre([l1, l2], [fr(p), ['a', fr(pb)]], ['A', 'non A'], [[fr(qa), ['b', fr(qa2)]], [fr(qb), fr(qb2)]], null);
+    return { titre: 'Un arbre pondéré', consigne: `On choisit un client au hasard. Premier niveau : ${l1} ou ${l2}. Second niveau, A : « ${ev} ». Complète l’arbre, puis calcule les probabilités.`, support: sup + `<p class="tr-l">c. P(${l1} et A) = ${tb('c', items[2].a, 16)} &nbsp; d. P(${l2} et A) = ${tb('d', items[3].a, 16)}</p><p class="tr-l">e. P(A) = ${tb('e', items[4].a, 16)}</p>`, items,
+      hints: ['Les branches qui partent d’un même point ont une somme égale à 1.', 'La probabilité d’un chemin est le produit des probabilités de ses branches.', 'P(A) est la somme des probabilités des chemins qui mènent à A.'] };
+  });
+  if (typeof module !== 'undefined') module.exports = { grille, venn, arbre };
+  else root.MCVT7 = { grille, venn, arbre };
 })(typeof module !== 'undefined' ? module.exports : window);

@@ -1,8 +1,9 @@
+/* Auteur : Tom Rougeaud · réalisé avec l’aide de Claude Sonnet 5.5 (Anthropic) · CC BY-NC 4.0 */
 /* 1re · chapitre 1 — Calculs commerciaux et financiers : coût, recette, résultat, coût moyen, coût marginal, intérêts simples, taux. */
 (function (root) {
   'use strict';
   const { DEP, TR, H } = typeof module !== 'undefined' ? require('./train.js').MCVT : root.MCVT;
-  const { fr, rnd, eur, pct, tb, sb, T, svg, table, num, qcm, pick, int, L, P, xs } = H;
+  const { fr, rnd, eur, pct, tb, sb, T, svg, table, num, qcm, pick, int, L, P, xs, lv } = H;
 
   /* « Atelier Mia » : coût fixe cf, coût variable cv par bougie, prix p. Seuil q* = cf ÷ (p − cv), toujours entier. */
   const mia = R => { const m = pick(R, [5, 6, 8]), cv = pick(R, [3, 4, 5, 6]), qs = pick(R, [50, 60, 75, 80, 100]); return { cv, p: cv + m, cf: m * qs, qs, m }; };
@@ -22,7 +23,7 @@
   };
 
   /* e1 · le bilan en pile : quatre barres à la même échelle */
-  TR.c1e1 = R => {
+  lv('c1e1', (R) => {
     let a, q; do { a = mia(R); q = pick(R, [a.qs + 20, a.qs + 40, a.qs + 50, a.qs + 70, a.qs + 100]); } while (q > 220);
     const vc = a.cv * q, ct = C(a, q), rec = a.p * q, res = rec - ct, k = 330 / rec, x0 = 24;
     const bar = (y, segs) => segs.map(([x, w, cls, lab, col]) => `<rect x="${(x0 + x * k).toFixed(1)}" y="${y}" width="${(w * k).toFixed(1)}" height="34" ${cls === 'h' ? 'fill="url(#hh)" stroke="#2B2D7C"' : `class="${cls} ks"`} stroke-width="1.8"/>` + (lab ? T((x0 + (x + w / 2) * k).toFixed(1), y + 22, lab, { fs: 12, c: col || 'tx' }) : '')).join('');
@@ -34,10 +35,10 @@
     xs(items, { a: `${q} × ${a.cv} = ${eur(vc)}`, b: `${fr(a.cf)} + ${fr(vc)} = ${eur(ct)}`, c: `${q} × ${a.p} = ${eur(rec)}`, d: `${fr(rec)} − ${fr(ct)} = ${eur(res)}` });
     return { titre: 'Le bilan en pile', consigne: 'Les quatre barres sont à la même échelle. Complète les montants a, b, c et d.', support: svg(600, 296, s, 'Quatre barres : coût variable, coût total, recette, résultat'), items,
       hints: ['Coût variable : multiplie le nombre de bougies par le coût d’une bougie.', 'Coût total : ajoute les charges fixes au coût variable.', 'Résultat : recette moins coût total. La barre hachurée est ce qui dépasse.'] };
-  };
+  });
 
   /* e2 · coût moyen et coût marginal */
-  TR.c1e2 = R => {
+  lv('c1e2', (R) => {
     const a = mia(R), qs = [pick(R, [25, 40, 50]), pick(R, [200, 250, 400])];
     const rows = qs.map((q, i) => { const ct = C(a, q), cm = rnd(ct / q, 2); return { q, ct, cm, k1: L[2 * i], k2: L[2 * i + 1] }; });
     const items = []; rows.forEach(r => { items.push(num(r.k1, r.ct, 2, eur(r.ct, 0), [{ v: a.cv * r.q, m: 'N’oublie pas les charges fixes de ' + eur(a.cf, 0) + '.' }]), num(r.k2, r.cm, 2, eur(r.cm), [{ v: a.cv, m: 'Le coût moyen divise le coût total par le nombre : ce n’est pas le coût d’une bougie.' }, { v: r.ct, m: 'Il faut diviser le coût total par le nombre de bougies.' }])); });
@@ -47,10 +48,10 @@
     return { titre: 'Coût moyen et coût marginal', consigne: `Charges fixes : ${eur(a.cf, 0)}. Fabrication : ${eur(a.cv, 0)} par bougie. Complète le tableau (coût moyen au centime près), puis réponds à e et f.`,
       support: table(['Nombre de bougies', 'Coût total', 'Coût moyen = total ÷ nombre'], dm) + `<p class="tr-l">e. Le coût de la bougie fabriquée <b>en plus</b> (coût marginal) vaut ${tb('e', eur(a.cv, 0), 16)}</p><p class="tr-l">f. Quand on fabrique plus de bougies, le coût moyen :</p>`, items,
       hints: ['Coût total = charges fixes + coût d’une bougie × nombre.', 'Coût moyen = coût total ÷ nombre de bougies, arrondi au centime.', 'Le coût marginal est ce que coûte une bougie de plus : il ne contient pas les charges fixes.'] };
-  };
+  });
 
   /* e3 · intérêts simples et taux proportionnels */
-  TR.c1e3 = R => {
+  lv('c1e3', (R) => {
     const T0 = [2.4, 3, 3.6, 4.8, 6, 7.2], rows = [0, 1, 2].map(() => ({ c: pick(R, [1200, 1500, 2000, 2400, 3000, 4800]), t: pick(R, T0), n: pick(R, [3, 4, 6, 8, 9, 12]) }));
     const ints = rows.map(r => rnd(r.c * r.t / 100 * r.n / 12, 2)), t = pick(R, T0), tm = rnd(t / 12, 6), tq = rnd(t / 24, 6), cj = pick(R, [1800, 2400, 3600, 5400]), j = pick(R, [30, 45, 60, 90]), ij = rnd(cj * t / 100 * j / 360, 2);
     const items = rows.map((r, i) => num(L[i], ints[i], 2, eur(ints[i]), [{ v: rnd(r.c * r.t / 100, 2), m: 'Tu as calculé les intérêts d’un an. La durée est de ' + r.n + ' mois : multiplie par ' + r.n + ' ÷ 12.' }, { v: rnd(r.c * r.t / 100 * r.n, 2), m: 'Le taux est annuel : une durée de ' + r.n + ' mois, c’est ' + r.n + ' ÷ 12 d’année.' }]));
@@ -62,12 +63,12 @@
     return { titre: 'Intérêts simples et taux', consigne: 'Intérêts simples = capital × taux annuel × durée en années. Complète le tableau (a, b, c), puis l’échelle des taux (d, e) et le calcul en jours (f, année de 360 jours).',
       support: table(['Capital', 'Taux annuel', 'Durée', 'Intérêts'], body) + svg(600, 176, s, 'Du taux annuel au taux mensuel et au taux par quinzaine') + `<p class="tr-l">f. ${eur(cj, 0)} placés à ${pct(t)} pendant ${j} jours rapportent ${tb('f', eur(ij), 20)}</p>`, items,
       hints: ['Intérêts = capital × taux × durée en années. 6 mois = 6 ÷ 12 d’année.', 'Taux mensuel = taux annuel ÷ 12. Taux par quinzaine = taux annuel ÷ 24.', 'En jours : capital × taux × jours ÷ 360.'] };
-  };
+  });
   if (typeof module !== 'undefined') module.exports = {};
   /* ===== exercice ajouté : notion 4 (les taux : an, mois, quinzaine, jour) ===== */
   {
     const { Q, fr, rnd, pick, int, table, eur } = H;
-    TR.c1e4 = R => {
+    lv('c1e4', (R) => {
       const t = pick(R, [2.4, 3, 3.6, 4.2, 6]), C = pick(R, [1500, 2000, 2400, 3000, 4800]), j = pick(R, [30, 45, 60, 72, 90, 120]);
       const I = rnd(C * t / 100 * j / 360, 2), tm = t / 12, tq = t / 24;
       return Q('Les taux : an, mois, quinzaine, jour', `Un capital est placé à intérêts simples au taux annuel de ${fr(t, 1)} %. On compte une année de 360 jours et un mois de 30 jours.`, [
@@ -78,7 +79,7 @@
         { lab: 'Pour un placement de 360 jours, les intérêts sont…', qcm: ['ceux d’une année entière', 'la moitié d’une année', 'ceux d’un mois'], ok: 0, x: `Sur 360 jours : I = C × t × 360 ÷ 360 = C × t, c’est-à-dire les intérêts d’une année entière.` }],
         ['Un an = 12 mois = 24 quinzaines = 360 jours (année commerciale).', 'Taux d’une période = taux annuel ÷ nombre de périodes dans l’année.', 'Intérêts sur j jours : I = C × t × j ÷ 360.'],
         table(['Capital', 'Taux annuel', 'Durée'], [[eur(C), `${fr(t, 1)} %`, `${j} jours`]]));
-    };
+    });
   }
   /* ===== rappels de seconde (pour le « Point de départ » du chapitre 1) : pourcentages, proportionnalité, évolutions ===== */
   {

@@ -1,10 +1,17 @@
+/* Auteur : Tom Rougeaud · réalisé avec l’aide de Claude Sonnet 5.5 (Anthropic) · CC BY-NC 4.0 */
 /* 1re · chapitre 4 — Dérivation : taux de variation, tangente, nombre dérivé, dérivée, variations, extremum. */
 (function (root) {
   'use strict';
   const { DEP, TR, H } = typeof module !== 'undefined' ? require('./train.js').MCVT : root.MCVT;
-  const { fr, rnd, eur, tb, T, num, qcm, pick, int, shuffle, P, xs: XS } = H;
+  const { fr, rnd, eur, tb, T, num, qcm, pick, int, shuffle, P, xs: XS, lv } = H;
   const par = n => n < 0 ? `(− ${Math.abs(n)})` : String(n);
-  const { repere } = typeof module !== 'undefined' ? require('./t3.js') : root.MCVT3;
+  /* repère adapté à une fonction : graduation choisie selon l’étendue des valeurs, quadrillage fin */
+  const pas = h => h <= 8 ? 1 : h <= 16 ? 2 : h <= 40 ? 5 : 10;
+  function repere(f, x0, x1, lab, o = {}) {
+    let lo = Infinity, hi = -Infinity; for (let k = 0; k <= 200; k++) { const y = f(x0 + (x1 - x0) * k / 200); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    (o.extra || []).forEach(y => { lo = Math.min(lo, y); hi = Math.max(hi, y); }); lo = Math.min(lo, 0); hi = Math.max(hi, 0); const st = pas(hi - lo), y0 = Math.floor(lo / st) * st, y1 = Math.ceil(hi / st) * st + (hi === 0 ? st : 0);
+    return P.plot({ W: 600, H: 290, x: [x0, x1, 1], y: [y0, y1, st], ml: 48, mt: 16, mb: 30, zeroAxes: true, fine: true, cls: 'pic vis trs', lab, ...o });
+  }
   const RED = P.RED, BLUE = P.BLUE;
   const sg = n => n < 0 ? '− ' + Math.abs(n) : String(n);
 
@@ -24,7 +31,7 @@
   };
 
   /* e1 · lire la pente d’une tangente */
-  TR.c4e1 = R => {
+  lv('c4e1', (R) => {
     const p = pick(R, [1, -1]), s = pick(R, [2, 3]), k = int(R, -2, 4), f = x => p * (x - s) * (x - s) + k, x0 = s + pick(R, [-1, 1, 2]), m = 2 * p * (x0 - s), y0 = f(x0), y1 = y0 + m;
     const g = repere(f, 0, 6, 'Une parabole et sa tangente', { extra: [y1, y0 - m, y0 + 2 * m], H: 300 });
     const sv = g.wrap(g.base + g.curve(f, { stroke: BLUE, w: 3 }) + g.line(m, y0 - m * x0, { stroke: RED, w: 2.6 }) + g.dot(x0, y0, { r: 6, fill: '#FFC233' }) + g.dot(x0 + 1, y1, { r: 5, fill: '#fff', stroke: RED }) + g.txt(x0, y0, 'A', { dx: -14, dy: -8, fs: 15 }) + g.txt(x0 + 1, y1, 'B', { dx: 12, dy: -8, fs: 15 }));
@@ -32,10 +39,10 @@
     XS(items, { a: `on lit f(${x0}) = ${fr(y0)}`, b: `on lit ${fr(y1)} sur la tangente`, c: `pente = (${fr(y1)} − ${par(y0)}) ÷ (${x0 + 1} − ${x0}) = ${fr(m)}` });
     return { titre: 'Pente de la tangente', consigne: `La droite rouge est la tangente à la courbe au point A d’abscisse ${x0}. B est un point de cette tangente, d’abscisse ${x0 + 1}. Lis les nombres demandés.`, support: sv + `<p class="tr-l">a. Ordonnée de A : f(${x0}) = ${tb('a', items[0].a, 12)} &nbsp; b. Ordonnée de B : ${tb('b', items[1].a, 12)}</p><p class="tr-l">c. Pente de la tangente (avancée de 1) : f′(${x0}) = ${tb('c', items[2].a, 12)}</p><p class="tr-l">d. En A, la fonction est :</p>`, items,
       hints: ['A est le point jaune : lis son ordonnée sur l’axe vertical.', 'De A à B, on avance de 1 vers la droite : la pente est de combien on monte ou descend.', 'Une tangente qui monte vers la droite a une pente positive.'] };
-  };
+  });
 
   /* e2 · dériver */
-  TR.c4e2 = R => {
+  lv('c4e2', (R) => {
     const a1 = pick(R, [1, 2, 3, 4]), b1 = pick(R, [-6, -4, -3, 2, 5, 8]), c1 = pick(R, [-5, 1, 4, 7]);
     const a2 = pick(R, [2, 3, 5]), c2 = pick(R, [3, 5, 9]);
     const a3 = pick(R, [1, 2, 3]), b3 = pick(R, [4, 6, 10, 12]);
@@ -45,28 +52,28 @@
     const e = (k, v, extra = []) => num(k, v, 0, sg(v), extra);
     const items = [e('a', 2 * a1, [{ v: a1, m: 'La dérivée de ax² est 2ax : pense à multiplier par 2.' }]), e('b', b1), e('c', -2 * a3, [{ v: -a3, m: 'La dérivée de ax² est 2ax : pense à multiplier par 2.' }]), e('d', b3), e('e', 2 * a1 * x0 + b1)];
     XS(items, { a: `(${a1}x²)′ = 2 × ${a1}x = ${2 * a1}x`, b: `(${sg(b1)}x)′ = ${sg(b1)} ; (${sg(c1)})′ = 0`, c: `(− ${a3}x²)′ = 2 × (− ${a3})x = − ${2 * a3}x`, d: `(${b3}x)′ = ${b3}`, e: `f′(${x0}) = ${2 * a1} × ${x0} ${b1 < 0 ? '− ' + (-b1) : '+ ' + b1} = ${sg(2 * a1 * x0 + b1)}` });
-    const row = (f, g, k1, k2, i1, i2) => `<tr><td>${f}</td><td>${g}′(x) = ${tb(k1, items[i1].a, 12)} x + ${tb(k2, items[i2].a, 12)}</td></tr>`;
-    return { titre: 'Dériver', consigne: 'Complète chaque dérivée sous la forme Ax + B. Rappels : (x²)′ = 2x, (ax + b)′ = a, (c)′ = 0.', support: `<table class="dt tcx dt-sm"><thead><tr><th>Fonction</th><th>Dérivée</th></tr></thead><tbody>${row('f(x) = ' + f1, 'f', 'a', 'b', 0, 1)}${row('h(x) = ' + f3, 'h', 'c', 'd', 2, 3)}</tbody></table><p class="tr-l">e. Nombre dérivé : f′(${x0}) = ${tb('e', items[4].a, 14)}</p>`, items,
-      hints: ['Chaque terme se dérive seul : ax² donne 2ax, bx donne b, un nombre seul donne 0.', 'Si le résultat est « − 2x + 10 », A vaut − 2 et B vaut 10.', 'Pour f′(' + x0 + '), remplace x par ' + x0 + ' dans f′(x).'] };
-  };
+    const row = (f, g, k1, k2, i1, i2) => `<tr><td>${f}</td><td>${g}′(x) = Ax + B avec A = ${tb(k1, items[i1].a, 12)} et B = ${tb(k2, items[i2].a, 12)}</td></tr>`;
+    return { titre: 'Dériver', consigne: 'Écris chaque dérivée sous la forme Ax + B : donne A et B (avec leur signe). Rappels : (x²)′ = 2x, (ax + b)′ = a, (c)′ = 0.', support: `<table class="dt tcx dt-sm"><thead><tr><th>Fonction</th><th>Dérivée</th></tr></thead><tbody>${row('f(x) = ' + f1, 'f', 'a', 'b', 0, 1)}${row('h(x) = ' + f3, 'h', 'c', 'd', 2, 3)}</tbody></table><p class="tr-l">e. Nombre dérivé : f′(${x0}) = ${tb('e', items[4].a, 14)}</p>`, items,
+      hints: ['Chaque terme se dérive seul : ax² donne 2ax, bx donne b, un nombre seul donne 0.', 'Si la dérivée est « − 2x + 10 », A vaut − 2 et B vaut 10.', 'Pour f′(' + x0 + '), remplace x par ' + x0 + ' dans f′(x).'] };
+  });
 
   /* e3 · tableau de variations */
-  TR.c4e3 = R => {
+  lv('c4e3', (R) => {
     const a = pick(R, [-1, 1, -2, 2]), xs = pick(R, [2, 3, 4, 5]), k = int(R, -5, 8), f = x => a * (x - xs) * (x - xs) + k, b = -2 * a * xs, c = a * xs * xs + k;
-    const fx = (a === 1 ? '' : a === -1 ? '− ' : a) + 'x²' + (b ? (b < 0 ? ' − ' : ' + ') + (Math.abs(b) === 1 ? '' : Math.abs(b)) + 'x' : '') + (c ? (c < 0 ? ' − ' : ' + ') + Math.abs(c) : '');
+    const fx = (a === 1 ? '' : a === -1 ? '− ' : sg(a)) + 'x²' + (b ? (b < 0 ? ' − ' : ' + ') + (Math.abs(b) === 1 ? '' : Math.abs(b)) + 'x' : '') + (c ? (c < 0 ? ' − ' : ' + ') + Math.abs(c) : '');
     const up = a < 0 ? '↗' : '↘', dn = a < 0 ? '↘' : '↗';
     const tabl = `<table class="dt tcx dt-sm dt-c"><tbody><tr><th>x</th><td>0</td><td>${tb('a', String(xs), 12)}</td><td>${2 * xs}</td></tr><tr><th>signe de f′(x)</th><td colspan="1">${a < 0 ? '+' : '−'}</td><td>0</td><td>${a < 0 ? '−' : '+'}</td></tr><tr><th>variations de f</th><td>${up}</td><td>${tb('b', String(k), 12)}</td><td>${dn}</td></tr></tbody></table>`;
-    const items = [num('a', xs, 0, String(xs), [{ v: k, m: 'Tu as donné la valeur de f. Ici on cherche le x où f′ s’annule.' }, { v: b, m: 'C’est le nombre B de f′. Résous 2a x + B = 0 pour trouver x.' }]), num('b', k, 0, sg(k), [{ v: xs, m: 'Tu as donné x. L’extremum est la valeur de f en ce point.' }]), qcm('c', ['un maximum', 'un minimum'], a < 0 ? 0 : 1, a < 0 ? 'un maximum : f monte puis descend' : 'un minimum : f descend puis monte'), num('d', f(0) , 0, sg(f(0))), num('e', 2 * a * 0 + b, 0, sg(b), [{ v: -b, m: 'Le signe est inversé : f′(0) est la valeur B de f′(x) = 2a x + B.' }])];
-    XS(items, { a: `${sg(2 * a)}x ${b < 0 ? '− ' + Math.abs(b) : '+ ' + b} = 0 donne x = ${Math.abs(b)} ÷ ${Math.abs(2 * a)} = ${xs}`, b: `f(${xs}) = ${a === 1 ? '' : a === -1 ? '− ' : fr(a) + ' × '}${xs}² ${b < 0 ? '− ' + Math.abs(b) : '+ ' + b} × ${xs} ${c < 0 ? '− ' + Math.abs(c) : '+ ' + c} = ${sg(k)}`, d: `f(0) = ${sg(c)}, le terme constant`, e: `f′(0) = ${sg(2 * a)} × 0 ${b < 0 ? '− ' + Math.abs(b) : '+ ' + b} = ${sg(b)}` });
-    return { titre: 'Tableau de variations', consigne: `On donne f(x) = ${fx} sur l’intervalle [0 ; ${2 * xs}]. Sa dérivée est f′(x) = ${sg(2 * a)} x ${b < 0 ? '− ' + Math.abs(b) : '+ ' + b}. Complète le tableau (a et b), puis réponds à c, d, e.`, support: tabl + `<p class="tr-l">c. Le sommet est : (maximum ou minimum)</p><p class="tr-l">d. f(0) = ${tb('d', items[3].a, 12)} &nbsp; e. f′(0) = ${tb('e', items[4].a, 12)}</p>`, items,
+    const items = [num('a', xs, 0, String(xs), [{ v: k, m: 'Tu as donné la valeur de f. Ici on cherche le x où f′ s’annule.' }, { v: b, m: 'C’est le nombre B de f′. Résous 2a x + B = 0 pour trouver x.' }]), num('b', k, 0, sg(k), [{ v: xs, m: 'Tu as donné x. L’extremum est la valeur de f en ce point.' }]), qcm('c', ['un maximum', 'un minimum'], a < 0 ? 0 : 1, a < 0 ? 'un maximum : f monte puis descend' : 'un minimum : f descend puis monte'), num('d', f(0) , 0, sg(f(0))), num('e', 2 * a + b, 0, sg(2 * a + b), [{ v: b, m: 'Remplace x par 1 dans f′(x) : il faut aussi le terme en x.' }])];
+    XS(items, { a: `${sg(2 * a)}x ${b < 0 ? '− ' + Math.abs(b) : '+ ' + b} = 0 donne x = ${Math.abs(b)} ÷ ${Math.abs(2 * a)} = ${xs}`, b: `f(${xs}) = ${a === 1 ? '' : a === -1 ? '− ' : fr(a) + ' × '}${xs}² ${b < 0 ? '− ' + Math.abs(b) : '+ ' + b} × ${xs} ${c < 0 ? '− ' + Math.abs(c) : '+ ' + c} = ${sg(k)}`, d: `f(0) = ${sg(c)}, le terme constant`, e: `f′(1) = ${sg(2 * a)} × 1 ${b < 0 ? '− ' + Math.abs(b) : '+ ' + b} = ${sg(2 * a + b)}` });
+    return { titre: 'Tableau de variations', consigne: `On donne f(x) = ${fx} sur l’intervalle [0 ; ${2 * xs}]. Sa dérivée est f′(x) = ${sg(2 * a)} x ${b < 0 ? '− ' + Math.abs(b) : '+ ' + b}. Complète le tableau (a et b), puis réponds à c, d, e.`, support: tabl + `<p class="tr-l">c. Le sommet est : (maximum ou minimum)</p><p class="tr-l">d. f(0) = ${tb('d', items[3].a, 12)} &nbsp; e. f′(1) = ${tb('e', items[4].a, 12)}</p>`, items,
       hints: ['f′(x) = 0 se résout comme une équation : 2a x + B = 0.', 'L’extremum est f(x) pour la valeur trouvée en a.', 'Si f monte puis descend, le sommet est un maximum.'] };
-  };
+  });
   if (typeof module !== 'undefined') module.exports = {};
-  /* ===== exercices ajoutés : notions 4 (dérivée et coût marginal) et 5 (la fonction inverse) ===== */
+  /* ===== exercices ajoutés : notion 4 (dérivée, coût marginal et bénéfice maximal) ===== */
   {
     const { Q, fr, rnd, pick, int, table } = H;
     const poly = (a, b, c) => `${a === 1 ? '' : fr(a)} q² + ${fr(b)} q + ${fr(c)}`.replace(/^ /, '');
-    TR.c4e4 = R => {
+    lv('c4e4', (R) => {
       const al = pick(R, [0.5, 1, 2]), be = pick(R, [2, 5, 10]), ga = pick(R, [50, 100, 200]), q0 = pick(R, [10, 20, 30, 40]);
       const dq = 2 * al === 1 ? 'q' : `${fr(2 * al)} q`, C = q => al * q * q + be * q + ga, d1 = 2 * al * q0 + be, cm = C(q0 + 1) - C(q0);
       return Q('Dérivée et coût marginal', `Le coût de fabrication de q articles est C(q) = ${poly(al, be, ga)} (en €). On donne sa dérivée : C′(q) = ${dq} + ${fr(be, 0)}.`, [
@@ -77,18 +84,6 @@
         { lab: `L’écart entre le coût marginal et C′(${q0}), en €`, v: rnd(cm - d1, 2), d: 2, w: 16, x: `${fr(cm)} − ${fr(d1)} = ${fr(cm - d1)} : petit devant ${fr(cm)}, donc C′(${q0}) approche bien le coût marginal.` }],
         ['Coût marginal = C(q + 1) − C(q) : le coût de l’article en plus.', 'C′(q) est la dérivée : on remplace q par la valeur demandée.', 'Les deux valeurs sont proches : C′(q) donne une bonne approximation.'],
         table(['Coût C(q)', 'Dérivée C′(q)', 'Production'], [[`${poly(al, be, ga)}`, `${dq} + ${fr(be, 0)}`, `q = ${q0}`]]));
-    };
-    TR.c4e5 = R => {
-      const x0 = pick(R, [2, 4, 5, 10]), [K, q0] = pick(R, [[200, 20], [200, 40], [400, 20], [400, 40], [400, 50], [600, 50], [600, 100], [800, 100], [400, 200], [600, 200]]);
-      return Q('La fonction inverse', 'On étudie f(x) = 1 ÷ x, de dérivée f′(x) = − 1 ÷ x², pour x > 0. Le coût moyen de fabrication de q articles est CM(q) = K ÷ q.', [
-        { lab: `f(${x0}) = 1 ÷ ${x0}`, v: 1 / x0, d: 4, w: 16, x: `1 ÷ ${x0} = ${fr(1 / x0, 4)}` },
-        { lab: `f′(${x0}) = − 1 ÷ ${x0}²`, v: -1 / (x0 * x0), d: 4, w: 16, x: `− 1 ÷ ${x0 * x0} = ${fr(-1 / (x0 * x0), 4)}`, err: [{ v: -1 / x0, m: 'Le dénominateur est x², c’est-à-dire ' + x0 + ' × ' + x0 + '.' }] },
-        { lab: 'Sur ]0 ; +∞[, f′(x) est négatif : f est…', qcm: ['croissante', 'décroissante'], ok: 1, x: 'f′(x) = − 1 ÷ x² est négatif pour tout x > 0 : la fonction f est décroissante sur ]0 ; +∞[.' },
-        { lab: `Pour K = ${K}, le coût moyen CM(${q0}), en €`, v: K / q0, d: 3, w: 16, x: `${fr(K, 0)} ÷ ${q0} = ${fr(K / q0, 3)} €` },
-        { lab: `CM′(${q0}) = − ${K} ÷ ${q0}², en €`, v: -K / (q0 * q0), d: 3, w: 16, x: `− ${fr(K, 0)} ÷ ${fr(q0 * q0, 0)} = ${fr(-K / (q0 * q0), 3)}` },
-        { lab: 'Quand la production augmente, le coût moyen…', qcm: ['diminue', 'augmente'], ok: 0, x: `CM′(${q0}) est négatif : le coût moyen diminue quand la production augmente.` }],
-        ['La dérivée de 1 ÷ x est − 1 ÷ x².', 'Une dérivée négative signifie que la fonction est décroissante.', 'CM(q) = K ÷ q se dérive comme K × (1 ÷ q) : CM′(q) = − K ÷ q².'],
-        table(['Fonction', 'Dérivée'], [['f(x) = 1 ÷ x', 'f′(x) = − 1 ÷ x²']]));
-    };
+    });
   }
 })(typeof module !== 'undefined' ? module.exports : window);
